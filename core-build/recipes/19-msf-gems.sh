@@ -32,7 +32,8 @@ if [ ! -x "$HOST_RUBY" ]; then
 fi
 "$HOST_RUBY" --version
 # mini_portile2 (dependencia de compilacion de nokogiri/sqlite3 en el lock)
-"$WORK_DIR/host-ruby/bin/gem" install --no-document mini_portile2 -v 2.8.9 >/dev/null 2>&1 || true
+GEM_HOME="$WORK_DIR/host-ruby/lib/ruby/gems/3.4.0" "$WORK_DIR/host-ruby/bin/gem" install --no-document mini_portile2 -v 2.8.9 >/dev/null 2>&1 || true
+export GEM_PATH="$WORK_DIR/host-ruby/lib/ruby/gems/3.4.0"
 
 # nombre version sha256(plataforma ruby, rubygems.org)
 GEMS=(
@@ -97,7 +98,7 @@ build_gem() {
   [ -n "$extconf" ] || { echo "$name: sin extconf (pura)"; return 0; }
   local args=()
   case "$name" in
-    pg) args+=("--with-pg-config=$PREFIX/bin/pg_config" "--with-pg-dir=$PREFIX") ;;
+    pg) args+=("--with-pg-config=$PREFIX/bin/pg_config" "--with-pg-include=$PREFIX/include" "--with-pg-lib=$PREFIX/lib") ;;
     sqlite3) args+=("--enable-system-libraries" "--with-sqlite3-dir=$PREFIX") ;;
     pcaprub) args+=("--with-pcap-dir=$PREFIX") ;;
     openssl|eventmachine|puma) args+=("--with-openssl-dir=$PREFIX") ;;
@@ -112,8 +113,8 @@ build_gem() {
     ( cd "$dir" && \
       RUBYLIB="$RBCONFIG_DIR" CC="$CC" CXX="$CXX" AR="$AR" RANLIB="$RANLIB" \
       CFLAGS="-O2 -fPIC -I$PREFIX/include" CXXFLAGS="-O2 -fPIC -I$PREFIX/include" \
-      LDFLAGS="-L$PREFIX/lib" \
-      "$HOST_RUBY" extconf.rb "${args[@]}" && make -j"$JOBS" ) || return 1
+      LDFLAGS="-L$PREFIX/lib" LIBS="-Wl,--start-group -lpq -lpq-oauth -lpgcommon -lpgcommon_shlib -lpgport -Wl,--end-group -lcurl -lcares -lidn2 -lssl -lcrypto -lz" \
+      "$HOST_RUBY" extconf.rb "${args[@]}" && make -j"$JOBS" ) || { tail -n 30 "$dir/mkmf.log" 2>/dev/null; return 1; }
     # Copiar .so a lib/ y lib/<nombre>/ (rutas de require habituales)
     local so
     while IFS= read -r so; do
