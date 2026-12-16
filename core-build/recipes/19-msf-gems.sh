@@ -13,8 +13,19 @@ GEMS_DIR="$PREFIX/tools/msf-gems"
 RBCONFIG_DIR="$(find "$RUBY_PREFIX/lib/ruby" -name rbconfig.rb -path '*aarch64*' -exec dirname {} \; | head -1)"
 [ -n "$RBCONFIG_DIR" ] || { echo "sin rbconfig cruzado en $RUBY_PREFIX"; exit 1; }
 echo "rbconfig cruzado: $RBCONFIG_DIR"
-command -v ruby >/dev/null || { echo "falta ruby del host"; exit 1; }
-ruby --version
+# Ruby del host MISMA version que el cruzado (rbconfig exige coincidencia):
+# se compila 3.4.13 para el host desde el tarball ya cacheado por 18.
+HOST_RUBY="$WORK_DIR/host-ruby/bin/ruby"
+if [ ! -x "$HOST_RUBY" ]; then
+  fetch_and_extract "ruby-3.4.13.tar.gz" \
+    "https://cache.ruby-lang.org/pub/ruby/3.4/ruby-3.4.13.tar.gz" \
+    "d0d3bf3dd8c224a3c3b7ecd816a0f1b2cbcf4f87b5afcbdbe91d3fef177f351a" \
+    "ruby-host-3.4.13"
+  ( cd "$SRC_DIR" && env -u CC -u CXX -u AR -u RANLIB -u LD -u CFLAGS -u CXXFLAGS -u CPPFLAGS -u LDFLAGS \
+      ./configure --prefix="$WORK_DIR/host-ruby" --disable-install-doc \
+        --without-gmp --disable-dtrace >/dev/null && make -j"$JOBS" >/dev/null && make install >/dev/null )
+fi
+"$HOST_RUBY" --version
 
 # nombre version sha256(plataforma ruby, rubygems.org)
 GEMS=(
@@ -69,8 +80,8 @@ build_gem() {
   rm -rf "$dest"; mkdir -p "$dest"
   cp -a "$work/data/." "$dest/"
   # Especificacion para bundler/rubygems desde metadata.gz
-  ruby -ryaml -rzlib -e '
-    spec = YAML.load(Zlib::GzipReader.open(ARGV[0]).read)
+  "$HOST_RUBY" -ryaml -rzlib -e '
+    spec = YAML.unsafe_load(Zlib::GzipReader.open(ARGV[0]).read)
     File.write(ARGV[1], spec.to_ruby)
   ' "$work/metadata.gz" "$GEMS_DIR/specifications/$name-$ver.gemspec" || true
   # Extension(es) nativa(s)
@@ -94,7 +105,7 @@ build_gem() {
       RUBYLIB="$RBCONFIG_DIR" CC="$CC" CXX="$CXX" AR="$AR" RANLIB="$RANLIB" \
       CFLAGS="-O2 -fPIC -I$PREFIX/include" CXXFLAGS="-O2 -fPIC -I$PREFIX/include" \
       LDFLAGS="-L$PREFIX/lib" \
-      ruby extconf.rb "${args[@]}" && make -j"$JOBS" ) || return 1
+      "$HOST_RUBY" extconf.rb "${args[@]}" && make -j"$JOBS" ) || return 1
     # Copiar .so a lib/ y lib/<nombre>/ (rutas de require habituales)
     local so
     while IFS= read -r so; do

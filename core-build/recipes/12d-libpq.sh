@@ -34,7 +34,7 @@ needs_exe_wrapper = true
 EOF
 rm -rf build-android
 meson setup build-android --cross-file "$WORK_DIR/android-cross.ini" \
-  --default-library=static --buildtype=release \
+  --buildtype=release \
   -Dssl=openssl -Dgssapi=disabled -Dldap=disabled -Dicu=disabled \
   -Dreadline=disabled -Dzlib=disabled -Dlibxml=disabled \
   -Dlibxslt=disabled -Dllvm=disabled -Dplperl=disabled \
