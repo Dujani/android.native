@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Gemas puras (sin extension nativa) del Gemfile.lock de Metasploit
-# 6.5.14: 209 de rubygems.org + license_finder (fuente GIT en el lock).
+# 6.5.14: 212 de rubygems.org + license_finder (fuente GIT en el lock).
 # Descarga .gem oficiales con SHA-256 fijado, verifica que ninguna trae
 # extconf.rb (si lo trajera seria nativa y debe ir a 19-msf-gems) y
 # empaqueta en tools/msf-gems-pure (componente actualizable separado,
@@ -226,6 +226,9 @@ GEMS=(
 "xmlrpc 0.3.4 53a2e08dcff82e58f652c88e1d1ad49467ae341b8a2020339c00315112de5442"
 "yard 0.9.45 52e211493f7cb8a3ebf7e104a25a1e73937a3103092545d34cb88fafebb3dc51"
 "zeitwerk 2.8.3 2c85125a8467ce069e20123d1e709a08955c9d29c118c25b46b7b7fafdbb92e5"
+"hrr_rb_ssh-ed25519 0.4.2 e81e2c7f4b90a80524073deebac9e8bb14c7c6ab13ffe12477c3d42a99dcdad5"
+"openssl-ccm 1.3.0 be01742f6cdf479770fae025880fe034f9125fb9c52cfab22ddc8aeb7673a7a7"
+"unix-crypt 1.3.2 5c1bb2a67799e84a60d75740699084cc7a2a0791dc5b3f6e9492a080a7784c23"
 )
 
 mkdir -p "$GEMS_DIR/gems" "$GEMS_DIR/specifications" "$DOWNLOAD_DIR"
@@ -277,6 +280,7 @@ fetch_and_extract "license_finder-$LF_REV.tar.gz" \
 LF_DEST="$GEMS_DIR/gems/license_finder-7.2.1"
 rm -rf "$LF_DEST"; mkdir -p "$LF_DEST"
 cp -a "$SRC_DIR/." "$LF_DEST/"
+rm -rf "$LF_DEST/features" "$LF_DEST/spec" "$LF_DEST/test"  # fixtures con symlink ciclico
 cp "$LF_DEST/license_finder.gemspec" "$GEMS_DIR/specifications/license_finder-7.2.1.gemspec"
 results+=("OK    license_finder 7.2.1 (git $LF_REV)")
 
