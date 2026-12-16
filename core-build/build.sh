@@ -34,6 +34,11 @@ RECIPES=(
     10-libidn2
     11-curl
     12-libssh
+    13-tcpdump
+    14-nmap
+    15-hydra
+    16-ettercap
+    17-own
 )
 
 # Preflight: herramientas del host que las recetas necesitan.

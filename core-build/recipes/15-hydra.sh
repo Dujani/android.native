@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# Hydra sin modulos muertos: fuera firebird, ncp (Novell, retirado), bdb, odbc, svn.
+source "$(dirname "$0")/../common.sh"
+VERSION="9.9"; ARCHIVE="hydra-$VERSION.tar.gz"
+URL="https://github.com/vanhauser-thc/thc-hydra/archive/refs/tags/v$VERSION.tar.gz"
+SHA256="aa0cac9797a745f38dc2ba580f00af7c695d46b9cf1ced6a1ae8e62ccd999f0d"
+fetch_and_extract "$ARCHIVE" "$URL" "$SHA256" "thc-hydra-$VERSION"
+cd "$SRC_DIR"
+export LIBS="-L$PREFIX/lib"
+./configure --prefix="$PREFIX/tools/hydra" \
+  --with-ssl="$PREFIX" --with-pcre="$PREFIX" \
+  --disable-firebird --disable-ncp --disable-oracle --disable-afp \
+  --disable-svn --disable-odbc || true
+make -j"$JOBS" hydra || make -j"$JOBS"
+mkdir -p "$PREFIX/tools/hydra"
+cp hydra "$PREFIX/tools/hydra/hydra"
+test -f "$PREFIX/tools/hydra/hydra"
+echo "hydra $VERSION OK"
