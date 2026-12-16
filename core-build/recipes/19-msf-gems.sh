@@ -109,6 +109,9 @@ build_gem() {
   # basta comprobar la libreria (el enlace final valida simbolos).
   if [ "$name" = pg ]; then
     sed -i "s/have_library( 'pq', 'PQconnectdb'/have_library( 'pq', nil/; s/have_library( 'libpq', 'PQconnectdb'/have_library( 'libpq', nil/" "$dest/ext/extconf.rb"
+    # libpq 19 tiene ambas funciones; el conftest de have_func choca con
+    # el prototipo estricto de clang. Se sustituye por true.
+    sed -i "s/^have_func 'PQencryptPasswordConn'.*/true or/; s/^have_func 'PQresultMemorySize'.*/true/" "$dest/ext/extconf.rb"
   fi
   local built=0
   while IFS= read -r ec; do
