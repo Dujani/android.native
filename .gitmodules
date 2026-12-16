@@ -16,9 +16,6 @@
 [submodule "hydra"]
 	path = hydra
 	url = https://github.com/tux-mind/thc-hydra.git
-[submodule "libbthread"]
-	path = libbthread
-	url = https://github.com/tux-mind/libbthread.git
 [submodule "libcurl"]
 	path = libcurl
 	url = https://github.com/tux-mind/platform_external_libcurl.git
@@ -61,9 +58,6 @@
 [submodule "subversion"]
 	path = subversion
 	url = https://github.com/tux-mind/platform_external_subversion.git
-[submodule "thomson"]
-	path = thomson
-	url = https://github.com/evilsocket/dsploit-thomson.git
 [submodule "apr-util"]
 	path = apr-util
 	url = https://github.com/tux-mind/platform_external_apr-util.git
@@ -94,9 +88,6 @@
 [submodule "libifaddrs"]
 	path = libifaddrs
 	url = https://github.com/tux-mind/platform_external_libifaddrs.git
-[submodule "libncp"]
-	path = libncp
-	url = https://github.com/tux-mind/platform_external_libncp.git
 [submodule "libnet"]
 	path = libnet
 	url = https://github.com/tux-mind/libnet.git

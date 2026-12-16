@@ -2,7 +2,6 @@ LOCAL_PATH := $(call my-dir)
 MY_LOCAL_PATH := $(LOCAL_PATH)
 include $(CLEAR_VARS)
 
-include $(MY_LOCAL_PATH)/thomson/Android.mk
 include $(MY_LOCAL_PATH)/arpspoof/Android.mk
 include $(MY_LOCAL_PATH)/libpcap/Android.mk
 include $(MY_LOCAL_PATH)/libnet/Android.mk
@@ -23,13 +22,11 @@ include $(MY_LOCAL_PATH)/libexpat/Android.mk
 include $(MY_LOCAL_PATH)/libssh/Android.mk
 include $(MY_LOCAL_PATH)/libreadline/Android.mk
 include $(MY_LOCAL_PATH)/libpcre/Android.mk
-include $(MY_LOCAL_PATH)/libncp/Android.mk
 include $(MY_LOCAL_PATH)/libidn/Android.mk
 include $(MY_LOCAL_PATH)/libtommath/Android.mk
 include $(MY_LOCAL_PATH)/firebird/Android.mk
 include $(MY_LOCAL_PATH)/hydra/Android.mk
 include $(MY_LOCAL_PATH)/nmap/Android.mk
-include $(MY_LOCAL_PATH)/libbthread/Android.mk
 include $(MY_LOCAL_PATH)/ruby/Android.mk
 include $(MY_LOCAL_PATH)/icu4c/Android.mk
 include $(MY_LOCAL_PATH)/libxml2/Android.mk
