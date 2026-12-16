@@ -11,7 +11,8 @@ grep -rlE 'pthread_(cancel|setcancelstate|setcanceltype)' "$SRC_DIR/src" "$SRC_D
 export CFLAGS="$CFLAGS -DPTHREAD_CANCEL_DISABLE=0 -DPTHREAD_CANCEL_ENABLE=1 -DPTHREAD_CANCEL_ASYNCHRONOUS=1 -DPTHREAD_CANCEL_DEFERRED=0"
 grep -rl 'no-undefined' "$SRC_DIR" --include='*.cmake' --include='CMakeLists.txt' | xargs sed -i 's/-Wl,--no-undefined//g' || true
 sed -i '1i void http_create_ident(void *, void *);' "$SRC_DIR/plug-ins/sslstrip/sslstrip.c" || true
-cmake_build ettercap -DCMAKE_SHARED_LINKER_FLAGS="-Wl,-z,undefs" -DCMAKE_MODULE_LINKER_FLAGS="-Wl,-z,undefs" \
+grep -rlE 'CMAKE_SYSTEM_NAME.*(Linux|Android)' "$SRC_DIR" --include='CMakeLists.txt' --include='*.cmake' | xargs sed -i 's/STREQUAL "Linux"/MATCHES "Linux|Android"/g; s/STREQUAL Linux/MATCHES "Linux|Android"/g' 2>/dev/null || true
+cmake_build ettercap -DCMAKE_EXE_LINKER_FLAGS="-Wl,-z,undefs $PREFIX/lib/libcares.a $PREFIX/lib/libidn2.a" -DCMAKE_SHARED_LINKER_FLAGS="-Wl,-z,undefs" -DCMAKE_MODULE_LINKER_FLAGS="-Wl,-z,undefs" \
   -DENABLE_GTK=OFF -DENABLE_GEOIP=OFF -DHAVE_RESOLV=c -DENABLE_CURSES=OFF -DENABLE_PLUGINS=ON \
   -DENABLE_IPV6=ON -DBUNDLED_LIBS=OFF \
   -DCMAKE_INSTALL_PREFIX="$PREFIX/tools/ettercap"
