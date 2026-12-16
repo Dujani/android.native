@@ -10,5 +10,7 @@ autotools_build --without-shared --with-normal --without-debug \
   --enable-widec
 ls "$PREFIX/lib/" | grep curses || true
 test -f "$PREFIX/include/curses.h" || test -f "$PREFIX/include/ncursesw/curses.h"
-ln -sfn ncursesw/curses.h "$PREFIX/include/curses.h" 2>/dev/null || true
+for h in curses.h term.h termcap.h unctrl.h; do ln -sfn "ncursesw/$h" "$PREFIX/include/$h" 2>/dev/null || true; done
+ln -sfn libncursesw.a "$PREFIX/lib/libcurses.a" 2>/dev/null || true
+ln -sfn libncursesw.a "$PREFIX/lib/libncurses.a" 2>/dev/null || true
 echo "ncurses $VERSION OK"
