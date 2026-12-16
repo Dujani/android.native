@@ -39,6 +39,7 @@ RECIPES=(
     15-hydra
     16-ettercap
     17-own
+    18-ruby-msf
 )
 
 # Preflight: herramientas del host que las recetas necesitan.
