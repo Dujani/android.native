@@ -36,6 +36,7 @@ RECIPES=(
     12-libssh
     12a-libiconv
     12b-mariadb
+    12c-ncurses
     13-tcpdump
     14-nmap
     15-hydra
