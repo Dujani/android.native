@@ -29,6 +29,7 @@
 #include "command.h"
 #include "auth.h"
 #include "handler.h"
+#include "auth_protocol.h"
 
 pthread_mutex_t ctrl_seq_lock = PTHREAD_MUTEX_INITIALIZER;
 uint16_t ctrl_seq = 0;
@@ -76,6 +77,8 @@ int on_control(JNIEnv *env, message *m) {
     case AUTH_OK:
     case AUTH_FAIL:
       return on_auth_status(m);
+    case AUTH_CHALLENGE:
+      return on_auth_challenge(m);
     case CMD_STARTED:
     case CMD_FAIL:
     case CMD_END:

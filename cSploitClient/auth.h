@@ -23,6 +23,7 @@
 #include <csploit/control.h>
 
 int on_auth_status(message *);
+int on_auth_challenge(message *);
 int authenticated(void);
 jboolean is_authenticated(JNIEnv *, jclass);
 jboolean jlogin(JNIEnv *, jclass, jstring, jstring );
