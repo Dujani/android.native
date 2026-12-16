@@ -47,11 +47,15 @@ meson setup build-android --cross-file "$WORK_DIR/android-cross.ini" \
 ninja -C build-android -j"$JOBS" \
   src/interfaces/libpq/libpq.a \
   src/common/libpgcommon.a \
-  src/port/libpgport.a
+  src/port/libpgport.a \
+  src/common/libpgcommon_shlib.a \
+  src/interfaces/libpq/libpq-oauth.a
 mkdir -p "$PREFIX/lib" "$PREFIX/include"
 cp build-android/src/interfaces/libpq/libpq.a "$PREFIX/lib/"
 cp build-android/src/common/libpgcommon.a "$PREFIX/lib/"
 cp build-android/src/port/libpgport.a "$PREFIX/lib/"
+cp build-android/src/common/libpgcommon_shlib.a "$PREFIX/lib/"
+cp build-android/src/interfaces/libpq/libpq-oauth.a "$PREFIX/lib/" 2>/dev/null || true
 cp src/interfaces/libpq/libpq-fe.h src/interfaces/libpq/libpq-events.h \
    "$PREFIX/include/"
 cp src/include/postgres_ext.h "$PREFIX/include/" 2>/dev/null || true

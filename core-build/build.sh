@@ -38,6 +38,7 @@ RECIPES=(
     12b-mariadb
     12c-ncurses
     12d-libpq
+    12e-libffi
     13-tcpdump
     14-nmap
     15-hydra

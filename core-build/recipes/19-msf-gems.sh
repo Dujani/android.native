@@ -31,6 +31,8 @@ if [ ! -x "$HOST_RUBY" ]; then
         --without-gmp --disable-dtrace >/dev/null && make -j"$JOBS" >/dev/null && make install >/dev/null )
 fi
 "$HOST_RUBY" --version
+# mini_portile2 (dependencia de compilacion de nokogiri/sqlite3 en el lock)
+"$WORK_DIR/host-ruby/bin/gem" install --no-document mini_portile2 -v 2.8.9 >/dev/null 2>&1 || true
 
 # nombre version sha256(plataforma ruby, rubygems.org)
 GEMS=(
@@ -95,11 +97,12 @@ build_gem() {
   [ -n "$extconf" ] || { echo "$name: sin extconf (pura)"; return 0; }
   local args=()
   case "$name" in
-    pg) args+=("--with-pg-config=$PREFIX/bin/pg_config") ;;
-    sqlite3) args+=("--with-sqlite3-dir=$PREFIX") ;;
+    pg) args+=("--with-pg-config=$PREFIX/bin/pg_config" "--with-pg-dir=$PREFIX") ;;
+    sqlite3) args+=("--enable-system-libraries" "--with-sqlite3-dir=$PREFIX") ;;
     pcaprub) args+=("--with-pcap-dir=$PREFIX") ;;
     openssl|eventmachine|puma) args+=("--with-openssl-dir=$PREFIX") ;;
     nokogiri) args+=("--use-system-libraries=false") ;;
+    ffi|fiddle) args+=("--with-ffi-dir=$PREFIX") ;;
   esac
   local built=0
   while IFS= read -r ec; do
