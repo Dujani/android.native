@@ -234,7 +234,10 @@ pack_core() {
     cp ${jni_root}/ettercap*/share/$f "${out}/tools/ettercap/share/" >&3 2>&1 || die
   done
 
-  echo "android:DEADBEEF" > "${out}/users" 2>&3 || die
+  # No "users" file in the package: it must contain a per-installation
+  # secret ("android:<64 hex>", mode 0600) generated and written by the
+  # app before starting the daemon.  Shipping a known secret here was
+  # the old replayable-login vulnerability.
 
   echo -ne "ok\n[core] -  creating archive..."
   

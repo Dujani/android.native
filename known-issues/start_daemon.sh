@@ -1,4 +1,10 @@
 #!/system/bin/sh
+# Usage: start_daemon.sh --app-uid=<uid of the Android app>
+# Java passes Process.myUid(); it is forwarded to cSploitd, which uses
+# it for the socket owner (0600) and the SO_PEERCRED check.  Before
+# starting, Java must also write ./users (mode 0600) containing
+# "android:<64 hex chars>" with the per-installation secret.
+umask 077
 
 exec 3<> ./start_daemon.log
 
@@ -12,7 +18,7 @@ die1() {
   exit 1
 }
 
-test -f ./issues || { ./known-issues > ./issues 2>&3 ; chmod 777 ./issues ;}
+test -f ./issues || { ./known-issues > ./issues 2>&3 ; chmod 600 ./issues ;}
 
 while read issue; do
 
@@ -34,4 +40,8 @@ done < ./issues
 
 exec 3>&-
 
-exec ./cSploitd
+# the users file holds the auth secret: tighten it even if the app
+# wrote it with a looser mode (daemon refuses anything above 0600)
+test -f ./users && chmod 600 ./users
+
+exec ./cSploitd "$@"
