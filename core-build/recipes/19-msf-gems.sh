@@ -136,7 +136,7 @@ for entry in "${GEMS[@]}"; do
   if build_gem "$name" "$ver" "$sha" >"$log" 2>&1; then
     echo "OK    $name $ver"; results+=("OK    $name $ver")
   else
-    echo "FALLO $name $ver"; tail -n 15 "$log" | sed 's/^/    | /'
+    echo "FALLO $name $ver"; tail -n 40 "$log" | sed 's/^/    | /'
     results+=("FALLO $name $ver")
     case "$CORE_GEMS" in *" $name "*) core_fail=1 ;; esac
   fi
