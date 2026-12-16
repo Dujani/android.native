@@ -39,6 +39,7 @@ RECIPES=(
     12c-ncurses
     12d-libpq
     12e-libffi
+    12f-libxml2
     13-tcpdump
     14-nmap
     15-hydra

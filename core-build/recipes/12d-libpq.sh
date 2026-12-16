@@ -70,7 +70,7 @@ case "\$1" in
   --version) echo "PostgreSQL $VERSION" ;;
   --cflags) echo "-I$PREFIX/include" ;;
   --ldflags) echo "-L$PREFIX/lib" ;;
-  --libs) echo "-lpq -lpgcommon -lpgport -lssl -lcrypto" ;;
+  --libs) echo "-Wl,--start-group -lpq -lpq-oauth -lpgcommon -lpgcommon_shlib -lpgport -Wl,--end-group -lcurl -lcares -lidn2 -lssl -lcrypto -lz" ;;
   *) echo "$PREFIX" ;;
 esac
 EOF

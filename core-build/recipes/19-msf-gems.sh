@@ -101,7 +101,7 @@ build_gem() {
     sqlite3) args+=("--enable-system-libraries" "--with-sqlite3-dir=$PREFIX") ;;
     pcaprub) args+=("--with-pcap-dir=$PREFIX") ;;
     openssl|eventmachine|puma) args+=("--with-openssl-dir=$PREFIX") ;;
-    nokogiri) args+=("--use-system-libraries=false") ;;
+    nokogiri) args+=("--use-system-libraries" "--with-xml2-dir=$PREFIX" "--with-xslt-dir=$PREFIX") ;;
     ffi|fiddle) args+=("--with-ffi-dir=$PREFIX") ;;
   esac
   local built=0
