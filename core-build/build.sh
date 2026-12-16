@@ -37,6 +37,7 @@ RECIPES=(
     12a-libiconv
     12b-mariadb
     12c-ncurses
+    12d-libpq
     13-tcpdump
     14-nmap
     15-hydra
