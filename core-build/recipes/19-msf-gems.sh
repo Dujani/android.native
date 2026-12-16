@@ -105,6 +105,11 @@ build_gem() {
     nokogiri) args+=("--use-system-libraries" "--with-xml2-dir=$PREFIX" "--with-xslt-dir=$PREFIX") ;;
     ffi|fiddle) args+=("--with-ffi-dir=$PREFIX") ;;
   esac
+  # pg: have_library con prototipo estricto de clang falla en conftest;
+  # basta comprobar la libreria (el enlace final valida simbolos).
+  if [ "$name" = pg ]; then
+    sed -i "s/have_library( 'pq', 'PQconnectdb'/have_library( 'pq'/; s/have_library( 'libpq', 'PQconnectdb'/have_library( 'libpq'/" "$dest/ext/extconf.rb"
+  fi
   local built=0
   while IFS= read -r ec; do
     [ -n "$ec" ] || continue
