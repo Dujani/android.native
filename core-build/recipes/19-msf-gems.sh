@@ -13,6 +13,11 @@ GEMS_DIR="$PREFIX/tools/msf-gems"
 RBCONFIG_DIR="$(find "$RUBY_PREFIX/lib/ruby" -name rbconfig.rb -path '*aarch64*' -exec dirname {} \; | head -1)"
 [ -n "$RBCONFIG_DIR" ] || { echo "sin rbconfig cruzado en $RUBY_PREFIX"; exit 1; }
 echo "rbconfig cruzado: $RBCONFIG_DIR"
+# Solo rbconfig.rb cruzado en RUBYLIB: el directorio completo taparia
+# las extensiones nativas del ruby host (monitor.so etc.).
+mkdir -p "$WORK_DIR/cross-rbconfig"
+cp "$RBCONFIG_DIR/rbconfig.rb" "$WORK_DIR/cross-rbconfig/"
+RBCONFIG_DIR="$WORK_DIR/cross-rbconfig"
 # Ruby del host MISMA version que el cruzado (rbconfig exige coincidencia):
 # se compila 3.4.13 para el host desde el tarball ya cacheado por 18.
 HOST_RUBY="$WORK_DIR/host-ruby/bin/ruby"

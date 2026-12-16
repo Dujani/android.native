@@ -15,7 +15,7 @@ export LIBS="-L$PREFIX/lib"
 sed -i 's|-L/usr/lib||g; s|-L/usr/local/lib||g; s|-L/lib/x86_64-linux-gnu||g; s|-L/lib ||g; s|-I/usr/include||g; s|-I/usr/local/include||g; s| /mysql||g; s| /postgresql||g' Makefile hydra*.mk 2>/dev/null || true
 # Modulo postgres con libpq estatico del prefijo (12d-libpq).
 grep -q 'hydra-postgres' Makefile || echo "AVISO: sin hydra-postgres en Makefile"
-sed -i "s|-lpq|-L$PREFIX/lib -lpq -lpgcommon -lpgport -lssl -lcrypto|g" Makefile hydra*.mk 2>/dev/null || true
+sed -i "s|-lpq|-L$PREFIX/lib -Wl,--start-group -lpq -lpgcommon -lpgport -Wl,--end-group -lssl -lcrypto|g" Makefile hydra*.mk 2>/dev/null || true
 make -j"$JOBS" hydra || make -j"$JOBS"
 mkdir -p "$PREFIX/tools/hydra"
 cp hydra "$PREFIX/tools/hydra/hydra"
