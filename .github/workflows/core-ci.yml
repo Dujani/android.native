@@ -1,0 +1,114 @@
+name: core-ci
+
+# Compila la tanda 1 de librerías base del core moderno (core-build/)
+# cruzada con el NDK r28b: arm64-v8a, API 24, todo estático.
+# Workflow protegido: solo lectura del repo, sin secretos, sin
+# pull_request_target y con las acciones fijadas por SHA.
+on:
+  push:
+    paths:
+      - "core-build/**"
+      - ".github/workflows/core-ci.yml"
+  pull_request:
+    paths:
+      - "core-build/**"
+      - ".github/workflows/core-ci.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: core-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NDK_VERSION: r28b
+  ANDROID_API: "24"
+
+jobs:
+  build:
+    name: core-build arm64-v8a API 24
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Checkout (sin credenciales persistidas)
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Caché del zip del NDK
+        uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: ~/ndk-cache
+          key: android-ndk-${{ env.NDK_VERSION }}-linux
+
+      - name: Descargar e instalar el NDK
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/ndk-cache"
+          zip="$HOME/ndk-cache/android-ndk-${NDK_VERSION}-linux.zip"
+          if [ ! -f "$zip" ]; then
+            curl -fL --retry 3 -o "$zip.tmp" \
+              "https://dl.google.com/android/repository/android-ndk-${NDK_VERSION}-linux.zip"
+            mv "$zip.tmp" "$zip"
+          fi
+          unzip -q "$zip" -d "$HOME"
+          ndk="$HOME/android-ndk-${NDK_VERSION}"
+          test -x "$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android${ANDROID_API}-clang"
+          echo "ANDROID_NDK_HOME=$ndk" >> "$GITHUB_ENV"
+          "$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/clang" --version | head -1
+
+      - name: Caché de tarballs de las recetas
+        uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: core-build/downloads
+          key: core-downloads-${{ hashFiles('core-build/recipes/*.sh') }}
+          restore-keys: |
+            core-downloads-
+
+      - name: Herramientas del host
+        run: |
+          set -euo pipefail
+          for tool in curl tar unzip make cmake perl pkg-config; do
+            command -v "$tool" >/dev/null || { echo "falta $tool"; exit 1; }
+          done
+          cmake --version | head -1
+          command -v ninja >/dev/null && ninja --version || echo "sin ninja: se usará Make"
+
+      # build.sh es tolerante a fallo por pieza: intenta las 12, deja un
+      # log por pieza y sale con error solo al final si alguna falló.
+      - name: Compilar tanda 1
+        run: bash core-build/build.sh
+
+      - name: Manifiesto del prefijo
+        if: always()
+        run: |
+          set -uo pipefail
+          mkdir -p core-build/logs
+          if [ -d core-build/prefix ]; then
+            (cd core-build/prefix && find . -type f | sort) \
+              > core-build/logs/prefix-files.txt
+            find core-build/prefix/lib -maxdepth 1 -name '*.a' -type f \
+              -exec sha256sum {} + | sort -k2 \
+              > core-build/logs/prefix-libs-sha256.txt || true
+          fi
+          cat core-build/logs/summary.txt 2>/dev/null || true
+
+      - name: Subir logs por pieza
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: core-build-logs
+          path: core-build/logs
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Subir prefijo compilado
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: core-prefix-arm64-v8a-api${{ env.ANDROID_API }}
+          path: core-build/prefix
+          if-no-files-found: warn
+          retention-days: 14
