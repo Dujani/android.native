@@ -189,3 +189,20 @@ cd project
   [make2android]: make2android.rb
   [.gitignore]: https://help.github.com/articles/ignoring-files
   [cleanup]: cleanup.rb
+
+cSploitClient / daemon security (fase 2)
+--------
+
+* JNI login is now `Login(String username, String secretHex)` where
+  `secretHex` is exactly 64 hex chars (32-byte per-installation secret,
+  the same one Java writes as `android:<64hex>` to the daemon `users`
+  file, mode 0600). The secret is never sent: the client answers the
+  daemon's 32-byte nonce challenge with an HMAC-SHA256 (see
+  `cSploitClient/auth_protocol.h`, identical copy in the daemon repo).
+* `Connect()` requires an absolute socket path and verifies with
+  `SO_PEERCRED` that the daemon peer uid is 0 before sending anything.
+* Java must start the daemon with `start_daemon.sh --app-uid=<myUid>`
+  and write the `users` file before starting it; the core package no
+  longer ships a known secret.
+* `raw`/`blind` commands are allowlisted (no `sh`); environment is
+  limited to `PATH`/`HOME`/`RUBYLIB`. The daemon enforces both.
