@@ -16,6 +16,7 @@
  * 
  */
 
+#define _GNU_SOURCE
 #include <jni.h>
 #include <string.h>
 #include <errno.h>
@@ -80,7 +81,14 @@ jboolean connect_unix(JNIEnv *env, jclass clazz _U_, jstring jsocket_path) {
   
   if(!socket_path) goto jni_error;
   
-  sockfd = socket(AF_UNIX, SOCK_STREAM, 0);
+  /* the daemon socket lives in the app-private core dir; a relative
+   * path would depend on the process cwd, refuse it */
+  if(socket_path[0] != '/') {
+    LOGE("%s: socket path must be absolute", __func__);
+    goto cleanup;
+  }
+
+  sockfd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
   
   if(sockfd<0) {
     LOGE("%s: socket: %s", __func__, strerror(errno));
@@ -108,6 +116,22 @@ jboolean connect_unix(JNIEnv *env, jclass clazz _U_, jstring jsocket_path) {
   if(connect(sockfd, (struct sockaddr *) &addr, sizeof(addr))) {
     LOGE("%s: connect: %s", __func__, strerror(errno));
     goto error;
+  }
+
+  {
+    /* The peer must be the root daemon.  Anything else squatting on
+     * the socket path (another app, a stale fake) is refused before
+     * we send it a username or answer its challenge: answering would
+     * hand it a valid HMAC for its chosen nonce. */
+    struct ucred cred;
+    socklen_t cred_len = sizeof(cred);
+    cred.uid = (uid_t) -1;
+    if(getsockopt(sockfd, SOL_SOCKET, SO_PEERCRED, &cred, &cred_len) ||
+       cred_len != sizeof(cred) || cred.uid != 0) {
+      LOGE("%s: daemon peer uid is %d, expected 0; refusing",
+           __func__, (int) cred.uid);
+      goto error;
+    }
   }
   
   if(start_reader()) {

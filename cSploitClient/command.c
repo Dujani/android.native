@@ -492,6 +492,37 @@ int parse_cmd(JNIEnv *env, handler *h, jstring jcmd, message *m) {
   return ret;
 }
 
+/*
+ * Client-side mirror of the daemon policy (command.c in the daemon
+ * repo), so Java gets a fast, clear failure instead of a CMD_FAIL:
+ * raw/blind may only run the allowlisted programs below (no "sh"),
+ * and the only environment variables accepted are PATH/HOME/RUBYLIB
+ * (LD_* and friends are refused here and again in the daemon, which
+ * remains the authority).
+ */
+static const char *const allowed_raw_cmds[] = {
+  "iptables", "ip", "du", "test", "mount", "rm", "which",
+  "touch", "chmod", "sysctl", "gem", "bundle", "ruby", NULL
+};
+
+static int raw_command_allowed(message *m) {
+  struct cmd_start_info *info = (struct cmd_start_info *) m->data;
+  char *argv0 = string_array_next(m, info->data, NULL);
+  const char *base;
+  int i;
+
+  if(!argv0 || !argv0[0])
+    return 0;
+  base = strrchr(argv0, '/');
+  base = base ? base + 1 : argv0;
+  if(strchr(argv0, '/') && argv0[0] != '/')
+    return 0;
+  for(i = 0; allowed_raw_cmds[i]; i++)
+    if(!strcmp(allowed_raw_cmds[i], base))
+      return 1;
+  return 0;
+}
+
 int parse_env(JNIEnv *env, jobjectArray jenv, message *m) {
   jsize len, i;
   const char *utf;
@@ -521,6 +552,13 @@ int parse_env(JNIEnv *env, jobjectArray jenv, message *m) {
     utf = (*env)->GetStringUTFChars(env, jstr, NULL);
 
     if(!utf) goto jni_error;
+
+    if(strncmp(utf, "PATH=", 5) && strncmp(utf, "HOME=", 5) &&
+       strncmp(utf, "RUBYLIB=", 8)) {
+      LOGE("%s: environment variable not allowed (only PATH/HOME/RUBYLIB)",
+           __func__);
+      goto exit;
+    }
 
     if(string_array_add(m, offsetof(struct cmd_start_info, data), (char *) utf)) {
       /* never log the value: environment entries can carry secrets */
@@ -633,6 +671,13 @@ int start_command(JNIEnv *env, jclass clazz __attribute__((unused)), jstring jha
 
   if(jenv && parse_env(env, jenv, m)) {
     LOGE("%s: cannot parse environment", __func__);
+    goto exit;
+  }
+
+  if((!strcmp(h->name, "raw") || !strcmp(h->name, "blind")) &&
+     !raw_command_allowed(m)) {
+    LOGE("%s: command not in raw/blind allowlist (no shell; see daemon policy)",
+         __func__);
     goto exit;
   }
 
