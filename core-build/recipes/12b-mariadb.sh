@@ -9,6 +9,7 @@ cmake_build mariadb -DWITH_SSL=OPENSSL -DWITH_ZLIB=SYSTEM \
   -DCLIENT_PLUGIN_DIALOG=OFF -DCLIENT_PLUGIN_CACHING_SHA2_PASSWORD=OFF \
   -DCLIENT_PLUGIN_SHA256_PASSWORD=OFF -DCLIENT_PLUGIN_MYSQL_CLEAR_PASSWORD=OFF \
   -DWITH_UNIT_TESTS=OFF -DWITH_CURL=OFF
-ln -sfn mariadb "$PREFIX/include/mysql" || true
+ln -sfn mariadb "$PREFIX/include/mysql"
+ln -sfn mariadb/libmariadbclient.a "$PREFIX/lib/libmysqlclient.a" 2>/dev/null || true || true
 ls "$PREFIX/lib/" | grep -i maria || true
 echo "mariadb-connector-c $VERSION OK"

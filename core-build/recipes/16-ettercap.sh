@@ -7,6 +7,8 @@ fetch_and_extract "$ARCHIVE" "$URL" "$SHA256" "ettercap-$VERSION"
 sed -i 's/Operating system not supported/Android soportado via parche core-build/' "$SRC_DIR/cmake/Modules/EttercapOSTest.cmake" || true
 grep -rl 'CMAKE_SYSTEM_NAME' "$SRC_DIR/cmake/Modules/EttercapOSTest.cmake" >/dev/null && sed -i 's/message(FATAL_ERROR/message(STATUS/g' "$SRC_DIR/cmake/Modules/EttercapOSTest.cmake" || true
 sed -i 's/#define CANCELLATION_POINT().*/#define CANCELLATION_POINT() ((void)0) \/* bionic sin pthread_testcancel *\//' "$SRC_DIR/include/ec_threads.h" || true
+grep -rlE 'pthread_(cancel|setcancelstate|setcanceltype)' "$SRC_DIR/src" "$SRC_DIR/include" | xargs sed -i -E 's/pthread_(cancel|setcancelstate|setcanceltype)\([^;]*\)/((void)0)/g' || true
+export CFLAGS="$CFLAGS -DPTHREAD_CANCEL_DISABLE=0 -DPTHREAD_CANCEL_ENABLE=1 -DPTHREAD_CANCEL_ASYNCHRONOUS=1 -DPTHREAD_CANCEL_DEFERRED=0"
 cmake_build ettercap \
   -DENABLE_GTK=OFF -DENABLE_GEOIP=OFF -DHAVE_RESOLV=c -DENABLE_CURSES=OFF -DENABLE_PLUGINS=ON \
   -DENABLE_IPV6=ON -DBUNDLED_LIBS=OFF \
