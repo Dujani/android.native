@@ -26,8 +26,8 @@ if [ ! -x "$HOST_RUBY" ]; then
     "https://cache.ruby-lang.org/pub/ruby/3.4/ruby-3.4.13.tar.gz" \
     "d0d3bf3dd8c224a3c3b7ecd816a0f1b2cbcf4f87b5afcbdbe91d3fef177f351a" \
     "ruby-3.4.13"
-  ( cd "$SRC_DIR" && env -u CC -u CXX -u AR -u RANLIB -u LD -u CFLAGS -u CXXFLAGS -u CPPFLAGS -u LDFLAGS \
-      ./configure --prefix="$WORK_DIR/host-ruby" --disable-install-doc \
+  ( cd "$SRC_DIR" && env -u CC -u CXX -u AR -u RANLIB -u LD -u NM -u READELF -u OBJCOPY -u STRIP -u CFLAGS -u CXXFLAGS -u CPPFLAGS -u LDFLAGS -u PKG_CONFIG_PATH -u PKG_CONFIG_LIBDIR -u PKG_CONFIG_SYSROOT_DIR CPPFLAGS= LDFLAGS= \
+      ./configure --prefix="$WORK_DIR/host-ruby" --disable-install-doc --with-openssl-dir=/usr \
         --without-gmp --disable-dtrace >/dev/null && make -j"$JOBS" >/dev/null && make install >/dev/null )
 fi
 "$HOST_RUBY" --version
