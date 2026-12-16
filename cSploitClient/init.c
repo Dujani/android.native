@@ -65,7 +65,7 @@ int init_controls() {
 }
 
 JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* pVm, void* reserved _U_) {
-  JNIEnv *env;
+  JNIEnv *env = NULL;
   jint ret;
   JNINativeMethod nm[] =  {
     { "LoadHandlers", "()Z", jload_handlers },
@@ -82,6 +82,9 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* pVm, void* reserved _U_) {
     { "hadCrashed", "()Z", have_crash_flag },
   };
   
+  if(!pVm)
+    return JNI_ERR;
+
   ret = (*pVm)->GetEnv(pVm, (void **)&env, JNI_VERSION_1_6);
   
   if(ret != JNI_OK) {
@@ -126,10 +129,11 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* pVm, void* reserved _U_) {
   return JNI_VERSION_1_6;
   
   error:
-  
+
   destroy_controls();
-  _free_cache(env);
-  
-  return -1;
+  if(env)
+    _free_cache(env);
+
+  return JNI_ERR;
 }
 

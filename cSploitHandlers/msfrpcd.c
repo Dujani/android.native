@@ -20,6 +20,7 @@
 #include <csploit/logger.h>
 
 #include "handler.h"
+#include "parse_util.h"
 #include "msfrpcd.h"
 
 handler handler_info = {
@@ -47,7 +48,9 @@ handler handler_info = {
 message *msfrpcd_output_parser(char *line) {
   message *m;
   
-  if(strncmp(READY_MESSAGE, line, READY_MESSAGE_LENGTH))
+  if(!handler_line_ok(line) ||
+     strlen(line) < READY_MESSAGE_LENGTH ||
+     strncmp(READY_MESSAGE, line, READY_MESSAGE_LENGTH))
     return NULL;
   
   m = create_message(0, 1, 0);

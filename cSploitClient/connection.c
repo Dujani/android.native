@@ -38,7 +38,7 @@
 
 #include "connection.h"
 
-int sockfd;
+int sockfd = -1;
 char connected = 0;
 pthread_mutex_t write_lock = PTHREAD_MUTEX_INITIALIZER;
 
@@ -65,12 +65,17 @@ jboolean connect_unix(JNIEnv *env, jclass clazz _U_, jstring jsocket_path) {
   jboolean ret;
   struct sockaddr_un addr;
   
+  socket_path = NULL;
+
+  if(!env || !jsocket_path)
+    return JNI_FALSE;
+
   if(connected)
     disconnect_unix(env, clazz);
-  
+
   sockfd=-1;
   ret = JNI_FALSE;
-  
+
   socket_path = (*env)->GetStringUTFChars(env, jsocket_path, NULL);
   
   if(!socket_path) goto jni_error;
@@ -82,9 +87,23 @@ jboolean connect_unix(JNIEnv *env, jclass clazz _U_, jstring jsocket_path) {
     goto cleanup; // nothing to close
   }
   
+  /* reject instead of silently truncating to a different socket */
+  if(strlen(socket_path) >= sizeof(addr.sun_path)) {
+    LOGE("%s: socket path too long", __func__);
+    goto error;
+  }
+
   memset(&addr, 0, sizeof(struct sockaddr_un));
   addr.sun_family = AF_UNIX;
-  strncpy(addr.sun_path, socket_path, sizeof(addr.sun_path)-1);
+  strcpy(addr.sun_path, socket_path);
+
+  {
+    /* a stuck daemon must not block send_message() forever; reads stay
+     * blocking because the connection is idle most of the time */
+    struct timeval send_timeout = { 10, 0 };
+    setsockopt(sockfd, SOL_SOCKET, SO_SNDTIMEO,
+               &send_timeout, sizeof(send_timeout));
+  }
   
   if(connect(sockfd, (struct sockaddr *) &addr, sizeof(addr))) {
     LOGE("%s: connect: %s", __func__, strerror(errno));
@@ -117,14 +136,16 @@ jboolean connect_unix(JNIEnv *env, jclass clazz _U_, jstring jsocket_path) {
   }
   
   error:
-  
+
   stop_notifier();
-  
-  shutdown(sockfd, SHUT_WR);
-  
+
+  if(sockfd >= 0)
+    shutdown(sockfd, SHUT_WR);
+
   stop_reader();
-  
-  close(sockfd);
+
+  if(sockfd >= 0)
+    close(sockfd);
   sockfd = -1;
   
   cleanup:
@@ -152,14 +173,17 @@ void disconnect_unix(JNIEnv *env, jclass clazz _U_) {
     return;
   
   stop_notifier();
-  
+
   pthread_mutex_lock(&write_lock);
-  shutdown(sockfd, SHUT_RDWR);
+  if(sockfd >= 0)
+    shutdown(sockfd, SHUT_RDWR);
   pthread_mutex_unlock(&write_lock);
-  
+
   stop_reader();
-  
-  close(sockfd);
+
+  if(sockfd >= 0)
+    close(sockfd);
+  sockfd = -1;
   
   connected = 0;
   

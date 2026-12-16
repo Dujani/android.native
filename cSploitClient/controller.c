@@ -23,6 +23,7 @@
 #include <csploit/sequence.h>
 
 #include "log.h"
+#include "validate.h"
 #include "controller.h"
 #include "connection.h"
 #include "command.h"
@@ -68,6 +69,9 @@ void request_shutdown(JNIEnv *env _U_, jclass clazz _U_ ) {
  * @param m the received mesasge
  */
 int on_control(JNIEnv *env, message *m) {
+  if(!message_has_size(m, 1))
+    return -1;
+
   switch(m->data[0]) {
     case AUTH_OK:
     case AUTH_FAIL:

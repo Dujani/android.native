@@ -30,6 +30,7 @@
 #include <csploit/logger.h>
 
 #include "handler.h"
+#include "parse_util.h"
 #include "hydra.h"
 
 handler handler_info = {
@@ -46,40 +47,58 @@ handler handler_info = {
   "hydra"                 // handler name
 };
 
-regex_t status_pattern, alert_pattern, login_pattern;
+static regex_t status_pattern, alert_pattern, login_pattern;
+static int patterns_ready;
 
 __attribute__((constructor))
-void hydra_init() {
+static void hydra_init() {
   int ret;
-  
+
   if((ret = regcomp(&status_pattern, "^\\[STATUS\\] [0-9,]+ tries/min, ([0-9]+) tries in ([0-9]{2}):([0-9]{2})h, ([0-9]+) todo in ([0-9]{2}):([0-9]{2})h", REG_EXTENDED))) {
-    print( ERROR, "regcomp(status_pattern): %d", ret);
+    print( ERROR, "regcomp(status_pattern): %d, handler disabled", ret);
+    handler_info.enabled = 0;
+    return;
   }
   if((ret = regcomp(&alert_pattern, "^\\[(ERROR|WARNING)\\] ", REG_EXTENDED | REG_ICASE))) {
-    print( ERROR, "regcomp(alert_pattern): %d", ret);
+    print( ERROR, "regcomp(alert_pattern): %d, handler disabled", ret);
+    regfree(&status_pattern);
+    handler_info.enabled = 0;
+    return;
   }
   if((ret = regcomp(&login_pattern, "^\\[([0-9]+)\\]\\[[^]]+\\] (host: ([^ ]+)( +|$))?(login: ([^ ]+)( +|$))?(password: ([^ ]+)( +|$))?", REG_EXTENDED))) {
-    print( ERROR, "regcomp(login_pattern): %d", ret);
+    print( ERROR, "regcomp(login_pattern): %d, handler disabled", ret);
+    regfree(&status_pattern);
+    regfree(&alert_pattern);
+    handler_info.enabled = 0;
+    return;
   }
+  patterns_ready = 1;
 }
 
 __attribute__((destructor))
-void hydra_fini() {
-  regfree(&status_pattern);
-  regfree(&alert_pattern);
-  regfree(&login_pattern);
+static void hydra_fini() {
+  if(patterns_ready) {
+    regfree(&status_pattern);
+    regfree(&alert_pattern);
+    regfree(&login_pattern);
+  }
+  patterns_ready = 0;
 }
 
 /**
  * @brief parse hydra status message
  * @returns a ::message on success, NULL on error.
  */
-message *parse_hydra_status(char *line) {
+static message *parse_hydra_status(char *line) {
   regmatch_t pmatch[7];
   struct hydra_attempts_info *status_info;
   message *m;
   
   if(regexec(&status_pattern, line, 7, pmatch, 0))
+    return NULL;
+
+  if(pmatch[1].rm_so < 0 || pmatch[2].rm_so < 0 || pmatch[3].rm_so < 0 ||
+     pmatch[4].rm_so < 0 || pmatch[5].rm_so < 0 || pmatch[6].rm_so < 0)
     return NULL;
   
   m = create_message(0, sizeof(struct hydra_attempts_info), 0);
@@ -99,14 +118,27 @@ message *parse_hydra_status(char *line) {
   
   status_info = (struct hydra_attempts_info *) m->data;
   status_info->hydra_action = HYDRA_ATTEMPTS;
-  
-  status_info->sent = strtoul(line + pmatch[1].rm_so, NULL, 10);
-  status_info->left = strtoul(line + pmatch[4].rm_so, NULL, 10);
-  status_info->elapsed = (strtoul(line + pmatch[2].rm_so, NULL, 10) * 60) + 
-                          strtoul(line + pmatch[3].rm_so, NULL, 10);
-  status_info->eta = (strtoul(line + pmatch[5].rm_so, NULL, 10) * 60) + 
-                      strtoul(line + pmatch[6].rm_so, NULL, 10);
-  
+
+  {
+    unsigned long sent, left, eh, em, th, tm;
+
+    if(parse_ulong(line + pmatch[1].rm_so, &sent) ||
+       parse_ulong(line + pmatch[4].rm_so, &left) ||
+       parse_ulong(line + pmatch[2].rm_so, &eh) ||
+       parse_ulong(line + pmatch[3].rm_so, &em) ||
+       parse_ulong(line + pmatch[5].rm_so, &th) ||
+       parse_ulong(line + pmatch[6].rm_so, &tm) ||
+       eh > 100000 || th > 100000 || em > 59 || tm > 59) {
+      free_message(m);
+      return NULL;
+    }
+
+    status_info->sent = sent;
+    status_info->left = left;
+    status_info->elapsed = (unsigned int) (eh * 60 + em);
+    status_info->eta = (unsigned int) (th * 60 + tm);
+  }
+
   return m;
 }
 
@@ -115,7 +147,7 @@ message *parse_hydra_status(char *line) {
  * @param line the line to parse
  * @returns a ::message on success, NULL on error.
  */
-message *parse_hydra_alert(char *line) {
+static message *parse_hydra_alert(char *line) {
   regmatch_t pmatch[1];
   struct hydra_warning_info *alert_info;  // warning and error info differ only by hydra_action
   message *m;
@@ -135,7 +167,7 @@ message *parse_hydra_alert(char *line) {
   
   alert_info = (struct hydra_warning_info *) m->data;
   
-  if(line[1] == 'E') // ERROR
+  if(line[1] == 'E' || line[1] == 'e') // ERROR (pattern is case-insensitive)
     alert_info->hydra_action = HYDRA_ERROR;
   else
     alert_info->hydra_action = HYDRA_WARNING;
@@ -151,14 +183,17 @@ message *parse_hydra_alert(char *line) {
  * @param line the line to parse
  * @returns a ::message on success, NULL on error.
  */
-message *parse_hydra_login(char *line) {
+static message *parse_hydra_login(char *line) {
   regmatch_t pmatch[11];
   struct hydra_login_info *login_info;
   message *m;
   
   if(regexec(&login_pattern, line, 11, pmatch, 0))
     return NULL;
-  
+
+  if(pmatch[1].rm_so < 0)
+    return NULL;
+
   m = create_message(0, sizeof(struct hydra_login_info), 0);
   
   if(!m) {
@@ -167,20 +202,28 @@ message *parse_hydra_login(char *line) {
   }
 
   *(line + pmatch[1].rm_eo) = '\0';
-  
+
   login_info = (struct hydra_login_info *)m->data;
   login_info->hydra_action = HYDRA_LOGIN;
-  login_info->port = strtoul(line + pmatch[1].rm_so, NULL, 10);
   login_info->contents = 0;
-  
-  if(pmatch[3].rm_eo >= 0) {
+
+  if(parse_u16(line + pmatch[1].rm_so, &(login_info->port))) {
+    free_message(m);
+    return NULL;
+  }
+
+  if(pmatch[3].rm_so >= 0) {
     *(line + pmatch[3].rm_eo) = '\0';
 
-    login_info->contents |= HAVE_ADDRESS;
-    login_info->address = inet_addr(line + pmatch[3].rm_so + 6);
+    /* group 3 is already the host value ("host: " is group 2): the old
+     * +6 offset skipped into the address and corrupted it.  Only flag
+     * HAVE_ADDRESS when it really parses as an IPv4 address; the
+     * captured credentials are still reported either way. */
+    if(!parse_ipv4(line + pmatch[3].rm_so, &(login_info->address)))
+      login_info->contents |= HAVE_ADDRESS;
   }
   
-  if(pmatch[6].rm_eo >= 0) {
+  if(pmatch[6].rm_so >= 0) {
     *(line + pmatch[6].rm_eo) = '\0';
 
     login_info->contents |= HAVE_LOGIN;
@@ -190,7 +233,7 @@ message *parse_hydra_login(char *line) {
     }
   }
   
-  if(pmatch[9].rm_eo >= 0) {
+  if(pmatch[9].rm_so >= 0) {
     *(line + pmatch[9].rm_eo) = '\0';
 
     login_info->contents |= HAVE_PASSWORD;
@@ -221,7 +264,7 @@ message *hydra_output_parser(char *line) {
   message *m;
   register int i;
     
-  if(!strlen(line)) {
+  if(!patterns_ready || !handler_line_ok(line)) {
     return NULL;
   }
   

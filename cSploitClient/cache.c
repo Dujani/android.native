@@ -29,7 +29,12 @@ struct cache cache;
 int init_class_cache(JNIEnv *env, struct class_cache *c, const char *class_name) {
   jclass local_class;
   int ret;
-  
+
+  local_class = NULL;
+
+  if(!env || !c || !class_name)
+    return -1;
+
   ret = -1;
   
   local_class = (*env)->FindClass(env, class_name);
@@ -137,7 +142,7 @@ int init_csploit_events_cache(JNIEnv *env) {
     { "org/csploit/android/events/HostLost", "(Ljava/net/InetAddress;)V" },
   };
   struct class_and_ctor_cache *ptr;
-  register int i;
+  size_t i;
   
   ptr=(struct class_and_ctor_cache *) &(cache.csploit.events);
   for(i=0;i<NUMELEM(events);i++, ptr++)
@@ -229,7 +234,7 @@ int init_cache(JavaVM *pVm) {
 }
 
 void _free_cache(JNIEnv *env) {
-  int i;
+  size_t i;
   jclass *global_refs[] = {
     &(cache.java.net.inetaddress.class),
     &(cache.csploit.core.childmanager.class),
@@ -237,6 +242,7 @@ void _free_cache(JNIEnv *env) {
     &(cache.csploit.events.newline.class),
     &(cache.csploit.events.child_end.class),
     &(cache.csploit.events.child_died.class),
+    &(cache.csploit.events.stderrnewline.class),
     &(cache.csploit.events.hop.class),
     &(cache.csploit.events.port.class),
     &(cache.csploit.events.os.class),
@@ -251,8 +257,14 @@ void _free_cache(JNIEnv *env) {
     &(cache.csploit.events.hostlost.class),
   };
   
+  if(!env)
+    return;
+
   for(i=0;i<NUMELEM(global_refs); i++) {
-    (*env)->DeleteGlobalRef(env, *(global_refs[i]));
+    if(*(global_refs[i])) {
+      (*env)->DeleteGlobalRef(env, *(global_refs[i]));
+      *(global_refs[i]) = NULL;
+    }
   }
 }
 

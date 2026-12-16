@@ -33,11 +33,15 @@ static void (* old_sigaction)(int, siginfo_t *, void  *) = NULL;
  * @brief handle a library crash by creating ::CRASH_FLAG_FILEPATH
  */
 void crash_handler(int signal, siginfo_t *info, void * context) {
-  
-  if(creat(CRASH_FLAG_FILEPATH, S_IRUSR | S_IWUSR | S_IRGRP | S_IWGRP | S_IROTH) == -1) {
-    LOGE("%s: unable to create '%s': %s", __func__, CRASH_FLAG_FILEPATH, strerror(errno));
-  }
-  
+  int fd, saved_errno;
+
+  /* only async-signal-safe calls here: no logging, no strerror() */
+  saved_errno = errno;
+  fd = creat(CRASH_FLAG_FILEPATH, S_IRUSR | S_IWUSR);
+  if(fd >= 0)
+    close(fd);
+  errno = saved_errno;
+
   if(old_sa_handler) {
     old_sa_handler(signal);
   } else if(old_sigaction) {

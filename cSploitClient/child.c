@@ -17,6 +17,7 @@
  * 
  */
 
+#include <stdint.h>
 #include <stdlib.h>
 #include <errno.h>
 #include <string.h>
@@ -25,6 +26,8 @@
 
 #include "log.h"
 #include "connection.h"
+#include "auth.h"
+#include "handler.h"
 
 #include "child.h"
 
@@ -53,7 +56,7 @@ child_node *create_child(uint16_t pending_seq_no) {
  * @param id the id of the wanted child
  * @returns the found child on success, NULL on error
  */
-inline child_node *get_child_by_id(uint16_t id) {
+child_node *get_child_by_id(uint16_t id) {
   register child_node *c;
   for(c=(child_node *) children.list.head;c && c->id != id; c= (child_node *) c->next);
   return c;
@@ -64,14 +67,17 @@ inline child_node *get_child_by_id(uint16_t id) {
  * @param seq the pensing sequence number of the wanted child
  * @returns the found child on success, NULL on error
  */
-inline child_node *get_child_by_pending_seq(uint16_t seq) {
+child_node *get_child_by_pending_seq(uint16_t seq) {
   register child_node *c;
   for(c=(child_node *) children.list.head;c && (!c->pending || c->seq != seq); c= (child_node *) c->next);
   return c;
 }
 
-inline void free_child(child_node *c) {
+void free_child(child_node *c) {
+  if(!c)
+    return;
   release_buffer(&(c->buffer));
+  release_handler(c->handler);
   free(c);
 }
 
@@ -101,69 +107,91 @@ void free_all_childs() {
  */
 jboolean send_to_child(JNIEnv *env, jclass clazz __attribute__((unused)), int id, jbyteArray array) {
   jboolean ret;
-  uint16_t seq;
+  uint16_t seq, child_id;
   jbyte *buff;
   jsize len;
   message *m;
   child_node *c;
-  
+
   ret = JNI_FALSE;
   m = NULL;
-  c = NULL;
   buff = NULL;
-  
+
+  if(!env || !array)
+    return JNI_FALSE;
+
+  /* same authentication gate as StartCommand/Kill */
+  if(!authenticated()) {
+    LOGE("%s: not authenticated", __func__);
+    return JNI_FALSE;
+  }
+
+  if(id <= CTRL_ID || id > UINT16_MAX) {
+    LOGE("%s: invalid child id %d", __func__, id);
+    return JNI_FALSE;
+  }
+
+  len = (*env)->GetArrayLength(env, array);
+
+  /* a message body is at most UINT16_MAX bytes and never empty:
+   * reject instead of letting the length truncate */
+  if(len <= 0 || len > UINT16_MAX) {
+    LOGE("%s: invalid data length %d", __func__, (int) len);
+    return JNI_FALSE;
+  }
+
   pthread_mutex_lock(&(children.control.mutex));
   for(c=(child_node *) children.list.head;c && c->id != id;c=(child_node *) c->next);
-  if(c) seq=c->seq++;
+  if(c) {
+    seq = c->seq++;
+    /* copy the id out: c may be freed by CMD_END once we unlock */
+    child_id = c->id;
+  }
   pthread_mutex_unlock(&(children.control.mutex));
-  
+
   if(!c) {
     LOGE("%s: child #%d not found", __func__, id);
-    return -1;
+    return JNI_FALSE;
   }
-  
+
   buff = (*env)->GetByteArrayElements(env, array, NULL);
-  
+
   if(!buff) goto jni_error;
-  
-  len = (*env)->GetArrayLength(env, array); // no error specified
-  
-  LOGD("%s: len=%d", __func__, len);
-  
-  m = create_message(seq, len, c->id);
-  
+
+  m = create_message(seq, (size_t) len, child_id);
+
   if(!m) {
-    LOGE("%s: cannot craete messages", __func__);
+    LOGE("%s: cannot create messages", __func__);
     goto cleanup;
   }
-  
-  memcpy(m->data, buff, len);
-  
+
+  memcpy(m->data, buff, (size_t) len);
+
   pthread_mutex_lock(&write_lock);
   if(!send_message(sockfd, m))
     ret = JNI_TRUE;
   pthread_mutex_unlock(&write_lock);
-  
+
   if(!ret) {
     LOGE("%s: cannot send messages", __func__);
   }
-  
+
   goto cleanup;
-  
+
   jni_error:
-  
+
   if((*env)->ExceptionCheck(env)) {
     (*env)->ExceptionDescribe(env);
     (*env)->ExceptionClear(env);
   }
-  
+
   cleanup:
-  
+
   if(m)
     free_message(m);
-  
+
   if(buff)
     (*env)->ReleaseByteArrayElements(env, array, buff, JNI_ABORT);
-  
+
   return ret;
 }

@@ -48,11 +48,16 @@ void android_logger(int level, char *fmt, ...) {
       break;
   }
   
+  if(!fmt)
+    return;
+
   va_start(argptr,fmt);
-  
+
   pthread_mutex_lock(&print_lock);
-  
+
   __android_log_vprint(prio, LOG_TAG, fmt, argptr);
-  
+
   pthread_mutex_unlock(&print_lock);
+
+  va_end(argptr);
 }

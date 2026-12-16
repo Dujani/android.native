@@ -19,12 +19,15 @@
 #include <jni.h>
 #include <pthread.h>
 #include <errno.h>
+#include <signal.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include <csploit/buffer.h>
 #include <csploit/control_messages.h>
 
 #include "log.h"
+#include "validate.h"
 #include "reader.h"
 #include "child.h"
 #include "event.h"
@@ -49,8 +52,14 @@ int on_raw(JNIEnv *env, child_node *c, message *m) {
   char *line;
   jobject event;
   
+  if(!env || !c || !message_has_size(m, 1))
+    return -1;
+
   if(append_to_buffer(&(c->buffer), m->data, m->head.size)) {
-    LOGE("%s: cannot append to buffer", __func__);
+    /* buffer cap hit (common): drop the partial line instead of
+     * staying full forever */
+    LOGE("%s: cannot append to buffer, discarding partial line", __func__);
+    release_buffer(&(c->buffer));
     return -1;
   }
   
@@ -58,7 +67,7 @@ int on_raw(JNIEnv *env, child_node *c, message *m) {
     event = create_newline_event(env, line);
     if(!event) {
       LOGE("%s: cannot create event", __func__);
-    } else if(send_event(env, c, event)) {
+    } else if(send_event(env, c->id, event)) {
       LOGE("%s: cannot send event", __func__);
     }
     
@@ -76,6 +85,9 @@ int on_nmap(JNIEnv *env, child_node *c, message *m) {
   
   ret = -1;
   
+  if(!env || !c || !message_has_size(m, 1))
+    return -1;
+
   switch(m->data[0]) {
     case HOP:
       event = create_hop_event(env, m);
@@ -85,7 +97,7 @@ int on_nmap(JNIEnv *env, child_node *c, message *m) {
       event = create_port_event(env, m);
       break;
     case OS:
-      event = create_os_event(env, m->data);
+      event = create_os_event(env, m);
       break;
     default:
       LOGW("%s: unkown nmap action: %02hhX", __func__, m->data[0]);
@@ -94,7 +106,7 @@ int on_nmap(JNIEnv *env, child_node *c, message *m) {
   
   if(!event) {
     LOGE("%s: cannot create event", __func__);
-  } else if(send_event(env, c, event)) {
+  } else if(send_event(env, c->id, event)) {
     LOGE("%s: cannot send event", __func__);
   } else {
     ret = 0;
@@ -112,6 +124,9 @@ int on_ettercap(JNIEnv *env, child_node *c, message *m) {
   
   ret = -1;
   
+  if(!env || !c || !message_has_size(m, 1))
+    return -1;
+
   switch(m->data[0]) {
     case ETTERCAP_READY:
       event = create_ready_event(env, m);
@@ -126,7 +141,7 @@ int on_ettercap(JNIEnv *env, child_node *c, message *m) {
   
   if(!event) {
     LOGE("%s: cannot create event", __func__);
-  } else if(send_event(env, c, event)) {
+  } else if(send_event(env, c->id, event)) {
     LOGE("%s: cannot send event", __func__);
   } else {
     ret = 0;
@@ -144,6 +159,9 @@ int on_hydra(JNIEnv *env, child_node *c, message *m) {
   
   ret = -1;
   
+  if(!env || !c || !message_has_size(m, 1))
+    return -1;
+
   switch(m->data[0]) {
     case HYDRA_ATTEMPTS:
       event = create_attempts_event(env, m);
@@ -162,7 +180,7 @@ int on_hydra(JNIEnv *env, child_node *c, message *m) {
   
   if(!event) {
     LOGE("%s: cannot create event", __func__);
-  } else if(send_event(env, c, event)) {
+  } else if(send_event(env, c->id, event)) {
     LOGE("%s: cannot send event", __func__);
   } else {
     ret = 0;
@@ -180,6 +198,9 @@ int on_arpspoof(JNIEnv *env, child_node *c, message *m) {
   
   ret = -1;
   
+  if(!env || !c || !message_has_size(m, 1))
+    return -1;
+
   switch(m->data[0]) {
     case ARPSPOOF_ERROR:
       event = create_message_event(env, m);
@@ -191,7 +212,7 @@ int on_arpspoof(JNIEnv *env, child_node *c, message *m) {
   
   if(!event) {
     LOGE("%s: cannot create event", __func__);
-  } else if(send_event(env, c, event)) {
+  } else if(send_event(env, c->id, event)) {
     LOGE("%s: cannot send event", __func__);
   } else {
     ret = 0;
@@ -209,6 +230,9 @@ int on_tcpdump(JNIEnv *env, child_node *c, message *m) {
   
   ret = -1;
   
+  if(!env || !c || !message_has_size(m, 1))
+    return -1;
+
   switch(m->data[0]) {
     case TCPDUMP_PACKET:
       event = create_packet_event(env, m);
@@ -220,7 +244,7 @@ int on_tcpdump(JNIEnv *env, child_node *c, message *m) {
   
   if(!event) {
     LOGE("%s: cannot create event", __func__);
-  } else if(send_event(env, c, event)) {
+  } else if(send_event(env, c->id, event)) {
     LOGE("%s: cannot send event", __func__);
   } else {
     ret = 0;
@@ -238,6 +262,9 @@ int on_fusemounts(JNIEnv *env, child_node *c, message *m) {
   
   ret = -1;
   
+  if(!env || !c || !message_has_size(m, 1))
+    return -1;
+
   switch(m->data[0]) {
     case FUSEMOUNT_BIND:
       event = create_fusebind_event(env, m);
@@ -249,7 +276,7 @@ int on_fusemounts(JNIEnv *env, child_node *c, message *m) {
   
   if(!event) {
     LOGE("%s: cannot create event", __func__);
-  } else if(send_event(env, c, event)) {
+  } else if(send_event(env, c->id, event)) {
     LOGE("%s: cannot send event", __func__);
   } else {
     ret = 0;
@@ -267,6 +294,9 @@ int on_netradar(JNIEnv *env, child_node *c, message *m) {
   
   ret = -1;
   
+  if(!env || !c || !message_has_size(m, 1))
+    return -1;
+
   switch(m->data[0]) {
     case NRDR_HOST_ADD:
     case NRDR_HOST_EDIT:
@@ -282,7 +312,7 @@ int on_netradar(JNIEnv *env, child_node *c, message *m) {
   
   if(!event) {
     LOGE("%s: cannot create event", __func__);
-  } else if(send_event(env, c, event)) {
+  } else if(send_event(env, c->id, event)) {
     LOGE("%s: cannot send event", __func__);
   } else {
     ret = 0;
@@ -300,6 +330,9 @@ int on_msfrpcd(JNIEnv *env, child_node *c, message *m) {
   
   ret = -1;
   
+  if(!env || !c || !message_has_size(m, 1))
+    return -1;
+
   switch(m->data[0]) {
     case MSFRPCD_READY:
       event = create_ready_event(env, m);
@@ -311,7 +344,7 @@ int on_msfrpcd(JNIEnv *env, child_node *c, message *m) {
   
   if(!event) {
     LOGE("%s: cannot create event", __func__);
-  } else if(send_event(env, c, event)) {
+  } else if(send_event(env, c->id, event)) {
     LOGE("%s: cannot send event", __func__);
   } else {
     ret = 0;
@@ -325,50 +358,62 @@ int on_msfrpcd(JNIEnv *env, child_node *c, message *m) {
 
 int on_message(JNIEnv *env, message *m) {
   child_node *c;
+  handler *h;
   int ret;
-  
+
   ret = -1;
-  
+
+  if(!env || !message_has_size(m, 1))
+    return -1;
+
   pthread_mutex_lock(&(children.control.mutex));
   for(c=(child_node *) children.list.head;c && c->id != m->head.id;c=(child_node *) c->next);
+  /* the child owns a reference to its handler, and children are only
+   * freed from this same notifier thread (or after it is stopped),
+   * so h stays valid while we dispatch */
+  h = c ? c->handler : NULL;
   pthread_mutex_unlock(&(children.control.mutex));
-  
+
   if(!c) {
     LOGW("%s: child #%u not found", __func__, m->head.id);
     return -1;
   }
-  
-  if(!(c->handler->have_stdout)) {
+
+  if(!h) {
+    LOGW("%s: child #%u has no handler", __func__, m->head.id);
+    return -1;
+  }
+
+  if(!(h->have_stdout)) {
     LOGW("%s: received a message from child #%u, which does not have stdout", __func__, m->head.id);
     return -1;
   }
-  
-  if( c->handler == handlers.by_name.blind ) {
+
+  if( h == handlers.by_name.blind ) {
     LOGE("%s: received a message from a blind child", __func__);
-  } else if( c->handler == handlers.by_name.raw ) {
+  } else if( h == handlers.by_name.raw ) {
     ret = on_raw(env, c, m);
-  } else if( c->handler == handlers.by_name.nmap ) {
+  } else if( h == handlers.by_name.nmap ) {
     ret = on_nmap(env, c, m);
-  } else if( c->handler == handlers.by_name.ettercap) {
+  } else if( h == handlers.by_name.ettercap) {
     ret = on_ettercap(env, c, m);
-  } else if( c->handler == handlers.by_name.hydra) {
+  } else if( h == handlers.by_name.hydra) {
     ret = on_hydra(env, c, m);
-  } else if( c->handler == handlers.by_name.arpspoof) {
+  } else if( h == handlers.by_name.arpspoof) {
     ret = on_arpspoof(env, c, m);
-  } else if( c->handler == handlers.by_name.tcpdump) {
+  } else if( h == handlers.by_name.tcpdump) {
     ret = on_tcpdump(env, c, m);
-  } else if( c->handler == handlers.by_name.fusemounts) {
+  } else if( h == handlers.by_name.fusemounts) {
     ret = on_fusemounts(env, c, m);
-  } else if( c->handler == handlers.by_name.network_radar) {
+  } else if( h == handlers.by_name.network_radar) {
     ret = on_netradar(env, c, m);
-  } else if( c->handler == handlers.by_name.msfrpcd) {
+  } else if( h == handlers.by_name.msfrpcd) {
     ret = on_msfrpcd(env, c, m);
   } else {
-    LOGW("%s: unkown handler: \"%s\" ( #%u )", __func__, c->handler->name, c->handler->id);
+    LOGW("%s: unknown handler #%u", __func__, h->id);
   }
-  
+
   return ret;
-  
 }
 
 /**
@@ -377,26 +422,37 @@ int on_message(JNIEnv *env, message *m) {
 void notifier_on_disconnect(JNIEnv *env) {
   jobject event;
   child_node *c;
-  
+  int ids[256];
+  size_t count, i;
+
+  if(!env)
+    return;
+
+  /* snapshot the ids under the mutex instead of unlocking/relocking
+   * while walking a list other threads can modify */
+  count = 0;
   pthread_mutex_lock(&(children.control.mutex));
-  for(c=(child_node *)children.list.head;c;c=(child_node *)c->next) {
+  for(c=(child_node *)children.list.head;
+      c && count < sizeof(ids) / sizeof(ids[0]);
+      c=(child_node *)c->next) {
+    if(c->id != CTRL_ID)
+      ids[count++] = c->id;
+  }
+  pthread_mutex_unlock(&(children.control.mutex));
+
+  for(i = 0; i < count; i++) {
     event = create_child_died_event(env, SIGKILL);
-    
-    pthread_mutex_unlock(&(children.control.mutex));
-    
+
     if(!event) {
       LOGE("%s: cannot create event", __func__);
-    } else if(send_event(env, c, event)) {
+    } else if(send_event(env, ids[i], event)) {
       LOGE("%s: cannot send event", __func__);
     }
-    
+
     if(event) {
       (*env)->DeleteLocalRef(env, event);
     }
-    
-    pthread_mutex_lock(&(children.control.mutex));
   }
-  pthread_mutex_unlock(&(children.control.mutex));
 }
 
 void *notifier(void *arg) {
@@ -409,48 +465,69 @@ void *notifier(void *arg) {
     "notifier",
     NULL
   };
-  
+
+  (void) arg;
+  env = NULL;
+
+  if(!jvm)
+    return (void *)-1;
+
   ret = (*jvm)->AttachCurrentThread(jvm, &env, &args);
-  
-  if(ret != JNI_OK) {
-    LOGE("%s: AttachCurrentThread: %d", __func__, args.version); 
+
+  if(ret != JNI_OK || !env) {
+    LOGE("%s: AttachCurrentThread: %d", __func__, (int) ret);
     return (void *)-1;
   }
-  
+
   pthread_mutex_lock(&(incoming_messages.control.mutex));
-  
+
   while(incoming_messages.list.head || incoming_messages.control.active) {
-    
+
     while(!(incoming_messages.list.head) && incoming_messages.control.active) {
       pthread_cond_wait(&(incoming_messages.control.cond), &(incoming_messages.control.mutex));
     }
-    
+
     mn = (msg_node *) queue_get(&(incoming_messages.list));
-    
+
     if(!mn)
       continue;
-    
-    m=mn->msg;
-    
-    if(IS_CTRL(m)) {
+
+    m = mn->msg;
+
+    /* do not hold the queue mutex while handling: handlers take other
+     * mutexes and can wait, which would block the reader thread and
+     * risk deadlock.  Never dump_message() on error either: messages
+     * can contain credentials and captured secrets. */
+    pthread_mutex_unlock(&(incoming_messages.control.mutex));
+
+    if(!m) {
+      LOGW("%s: dropping empty queue node", __func__);
+      ret = -1;
+    } else if(IS_CTRL(m)) {
       ret = on_control(env, m);
     } else {
       ret = on_message(env, m);
     }
+
     if(ret) {
-      LOGW("%s: cannot handle this", __func__);
-      dump_message(m);
+      LOGW("%s: cannot handle message (id=%u, size=%u)",
+           __func__, m ? m->head.id : 0, m ? m->head.size : 0);
     }
+
+    free_message(m);
+    free(mn);
+
+    pthread_mutex_lock(&(incoming_messages.control.mutex));
   }
-  
+
   pthread_mutex_unlock(&(incoming_messages.control.mutex));
-  
+
   LOGI("%s: quitting", __func__);
-  
+
   ret = (*jvm)->DetachCurrentThread(jvm);
-  
+
   if(ret != JNI_OK) {
-    LOGE("%s: DetachCurrentThread: %d", __func__, ret);
+    LOGE("%s: DetachCurrentThread: %d", __func__, (int) ret);
   }
   return 0;
 }
@@ -466,6 +543,8 @@ int start_notifier() {
     
   if(pthread_create(&notifier_tid, NULL, notifier, NULL)) {
     LOGE("%s: pthread_create: %s", __func__, strerror(errno));
+    notifier_tid = 0;
+    control_deactivate(&(incoming_messages.control));
     return -1;
   }
   return 0;

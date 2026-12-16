@@ -24,6 +24,7 @@
 #include <csploit/message.h>
 
 #include "handler.h"
+#include "parse_util.h"
 #include "tcpdump.h"
 #include "common_regex.h"
 
@@ -41,20 +42,28 @@ handler handler_info = {
   "tcpdump"                   // handler name
 };
 
-regex_t packet_pattern;
+static regex_t packet_pattern;
+static int packet_pattern_ready;
 
+/* NOTE: these used to be named arpspoof_init/arpspoof_fini, colliding
+ * with the symbols in arpspoof.c when both handlers are loaded */
 __attribute__((constructor))
-void arpspoof_init() {
+static void tcpdump_init() {
   int ret;
-  
+
   if((ret = regcomp(&packet_pattern, "length ([0-9]+)\\) (" IPv4_REGEX ")\\.[0-9]+ > (" IPv4_REGEX ")\\.[0-9]+", REG_EXTENDED))) {
-    print(ERROR, "regcomp(packet_pattern): %d", ret);
+    print(ERROR, "regcomp(packet_pattern): %d, handler disabled", ret);
+    handler_info.enabled = 0;
+    return;
   }
+  packet_pattern_ready = 1;
 }
 
 __attribute__((destructor))
-void arpspoof_fini() {
-  regfree(&packet_pattern);
+static void tcpdump_fini() {
+  if(packet_pattern_ready)
+    regfree(&packet_pattern);
+  packet_pattern_ready = 0;
 }
 
 /**
@@ -67,27 +76,37 @@ message *tcpdump_output_parser(char *line) {
   regmatch_t pmatch[4];
   struct tcpdump_packet_info *packet_info;
   
+  if(!packet_pattern_ready || !handler_line_ok(line))
+    return NULL;
+
   if(regexec(&packet_pattern, line, 4, pmatch, 0))
     return NULL;
-  
+
+  if(pmatch[1].rm_so < 0 || pmatch[2].rm_so < 0 || pmatch[3].rm_so < 0)
+    return NULL;
+
   m = create_message(0, sizeof(struct tcpdump_packet_info), 0);
-  
+
   if(!m) {
     print(ERROR, "cannot create messages");
     return NULL;
   }
-  
+
   packet_info = (struct tcpdump_packet_info *) m->data;
-  
+
   // terminate single parts
   *(line + pmatch[1].rm_eo) = '\0';
   *(line + pmatch[2].rm_eo) = '\0';
   *(line + pmatch[3].rm_eo) = '\0';
-  
+
   packet_info->tcpdump_action = TCPDUMP_PACKET;
-  packet_info->src = inet_addr(line + pmatch[2].rm_so);
-  packet_info->dst = inet_addr(line + pmatch[3].rm_so);
-  packet_info->len = strtoul(line + pmatch[1].rm_so, NULL, 10);
-  
+
+  if(parse_ipv4(line + pmatch[2].rm_so, &(packet_info->src)) ||
+     parse_ipv4(line + pmatch[3].rm_so, &(packet_info->dst)) ||
+     parse_u16(line + pmatch[1].rm_so, &(packet_info->len))) {
+    free_message(m);
+    return NULL;
+  }
+
   return m;
 }

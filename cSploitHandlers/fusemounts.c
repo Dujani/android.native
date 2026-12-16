@@ -23,6 +23,7 @@
 #include <csploit/logger.h>
 
 #include "handler.h"
+#include "parse_util.h"
 #include "fusemounts.h"
 
 handler handler_info = {
@@ -48,9 +49,13 @@ message *fusemounts_output_parser(char *line) {
   message *m;
   char *dst, *ptr;
   
-  if(!*line) {
+  if(!handler_line_ok(line)) {
     return NULL;
   }
+
+  /* an empty source (line starting with a space) is not a bind */
+  if(*line == ' ')
+    return NULL;
   
   for(dst=line;*dst!=' ' && *dst!='\0';dst++);
   

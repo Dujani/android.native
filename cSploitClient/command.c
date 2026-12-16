@@ -16,7 +16,12 @@
  * 
  */
 #include <ctype.h>
+#include <limits.h>
 #include <pthread.h>
+#include <signal.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
 #include <errno.h>
 
 #include <csploit/message.h>
@@ -25,6 +30,7 @@
 #include <csploit/str_array.h>
 
 #include "child.h"
+#include "validate.h"
 #include "connection.h"
 #include "event.h"
 #include "log.h"
@@ -59,8 +65,16 @@ void cmd_on_disconnect() {
 int on_cmd_started(message *m) {
   struct cmd_started_info *started_info;
   child_node *c;
-  
+
+  if(!message_has_size(m, sizeof(struct cmd_started_info)))
+    return -1;
+
   started_info = (struct cmd_started_info *) m->data;
+
+  if(started_info->id == CTRL_ID) {
+    LOGW("%s: daemon reported invalid child id 0", __func__);
+    return -1;
+  }
   
   pthread_mutex_lock(&(children.control.mutex));
   
@@ -84,6 +98,10 @@ int on_cmd_started(message *m) {
 
 int on_cmd_fail(message *m) {
   child_node *c;
+
+  if(!message_has_size(m, sizeof(struct cmd_fail_info)))
+    return -1;
+
   pthread_mutex_lock(&(children.control.mutex));
   
   c = get_child_by_pending_seq(m->head.seq);
@@ -111,6 +129,10 @@ int on_cmd_end(JNIEnv *env, message *m) {
   int ret;
   
   ret = -1;
+
+  if(!env || !message_has_size(m, sizeof(struct cmd_end_info)))
+    return -1;
+
   end_info = (struct cmd_end_info *) m->data;
   
   pthread_mutex_lock(&(children.control.mutex));
@@ -125,30 +147,36 @@ int on_cmd_end(JNIEnv *env, message *m) {
   
   // ensure that start_command consumed the started notification
   while(c->pending && children.control.active) {
-    pthread_cond_wait(&(children.control.cond), &(children.control.mutex));
+    if(control_wait_timeout(&(children.control), 30) == ETIMEDOUT) {
+      /* do not free c under start_command: leave it in the list */
+      pthread_mutex_unlock(&(children.control.mutex));
+      LOGE("%s: timed out waiting for child #%u to be consumed",
+           __func__, end_info->id);
+      return -1;
+    }
   }
-  
+
   list_del(&(children.list), (node *) c);
-  
+
   pthread_mutex_unlock(&(children.control.mutex));
-  
+
   pthread_cond_broadcast(&(children.control.cond));
-  
+
   event = create_child_end_event(env, &(end_info->exit_value));
   
   if(!event) {
     LOGE("%s: cannot create event", __func__);
-  } else if(send_event(env, c, event)) {
+  } else if(send_event(env, c->id, event)) {
     LOGE("%s: cannot send event", __func__);
   } else {
     ret = 0;
   }
-  
+
   if(event)
     (*env)->DeleteLocalRef(env, event);
-  
+
   free_child(c);
-  
+
   return ret;
 }
 
@@ -159,7 +187,16 @@ int on_cmd_died(JNIEnv *env, message *m) {
   int ret;
   
   ret = -1;
+
+  if(!env || !message_has_size(m, sizeof(struct cmd_died_info)))
+    return -1;
+
   died_info = (struct cmd_died_info *) m->data;
+
+  if(died_info->signal < 0 || died_info->signal > 64) {
+    LOGW("%s: invalid signal %d", __func__, died_info->signal);
+    return -1;
+  }
   
   pthread_mutex_lock(&(children.control.mutex));
   
@@ -173,30 +210,35 @@ int on_cmd_died(JNIEnv *env, message *m) {
   
   // ensure that start_command consumed the started notification
   while(c->pending && children.control.active) {
-    pthread_cond_wait(&(children.control.cond), &(children.control.mutex));
+    if(control_wait_timeout(&(children.control), 30) == ETIMEDOUT) {
+      pthread_mutex_unlock(&(children.control.mutex));
+      LOGE("%s: timed out waiting for child #%u to be consumed",
+           __func__, died_info->id);
+      return -1;
+    }
   }
-  
+
   list_del(&(children.list), (node *) c);
-  
+
   pthread_mutex_unlock(&(children.control.mutex));
-  
+
   pthread_cond_broadcast(&(children.control.cond));
-  
+
   event = create_child_died_event(env, died_info->signal);
   
   if(!event) {
     LOGE("%s: cannot create event", __func__);
-  } else if(send_event(env, c, event)) {
+  } else if(send_event(env, c->id, event)) {
     LOGE("%s: cannot send event", __func__);
   } else {
     ret = 0;
   }
-  
+
   if(event)
     (*env)->DeleteLocalRef(env, event);
-  
+
   free_child(c);
-  
+
   return ret;
 }
 
@@ -207,32 +249,40 @@ int on_cmd_stderr(JNIEnv *env, message *m) {
   int ret;
   
   ret = -1;
+
+  /* the line must be present and NUL-terminated inside the message */
+  if(!env || !message_has_size(m, offsetof(struct cmd_stderr_info, line) + 1) ||
+     !message_string_ok(m, ((struct cmd_stderr_info *) m->data)->line))
+    return -1;
+
   stderr_info = (struct cmd_stderr_info *) m->data;
-  
+
   pthread_mutex_lock(&(children.control.mutex));
-  
+
   for(c=(child_node *) children.list.head;c && c->id != stderr_info->id;c= (child_node *) c->next);
-  
+
   pthread_mutex_unlock(&(children.control.mutex));
-  
+
   if(!c) {
     LOGW("%s: child #%u not found", __func__, stderr_info->id);
     return -1;
   }
-  
+
+  /* only the id is used from here on: c itself may be freed by a
+   * CMD_END processed after we released the mutex */
   event = create_stderrnewline_event(env, stderr_info->line);
   
   if(!event) {
     LOGE("%s: cannot create event", __func__);
-  } else if(send_event(env, c, event)) {
+  } else if(send_event(env, stderr_info->id, event)) {
     LOGE("%s: cannot send event", __func__);
   } else {
     ret = 0;
   }
-  
+
   if(event)
     (*env)->DeleteLocalRef(env, event);
-  
+
   return ret;
 }
 
@@ -242,6 +292,9 @@ int on_cmd_stderr(JNIEnv *env, message *m) {
  * @returns 0 on success, -1 on error.
  */
 int on_command(JNIEnv *env, message *m) {
+  if(!message_has_size(m, 1))
+    return -1;
+
   switch(m->data[0]) {
     case CMD_STARTED:
       return on_cmd_started(m);
@@ -275,8 +328,13 @@ int parse_cmd(JNIEnv *env, handler *h, jstring jcmd, message *m) {
   int ret;
   
   ret = -1;
+  utf = NULL;
+
+  if(!env || !jcmd || !message_has_size(m, sizeof(struct cmd_start_info)))
+    return -1;
+
   msg_size=m->head.size;
-  
+
   utf = (*env)->GetStringUTFChars(env, jcmd, NULL);
   
   if(!utf) {
@@ -347,23 +405,38 @@ int parse_cmd(JNIEnv *env, handler *h, jstring jcmd, message *m) {
     
     // copy the arg if found
     if(start && end) {
+      /* argc is a uint8_t on the wire: reject instead of wrapping */
+      if(((struct cmd_start_info *) m->data)->argc >= UINT8_MAX) {
+        LOGW("%s: too many arguments", __func__);
+        goto exit;
+      }
+
+      if((size_t) (end - start) < (size_t) escapes) {
+        LOGW("%s: malformed command", __func__);
+        goto exit;
+      }
+
       arg_len=(end-start);
       arg_len-= escapes;
-      
+
       msg_size+=arg_len + 1;
-      
+
       if(msg_size > UINT16_MAX) {
-        LOGW("%s: command too long: \"%s\"", __func__, utf);
+        /* never log the command itself: it can carry credentials */
+        LOGW("%s: command too long", __func__);
         goto exit;
       }
-      
-      m->data = realloc(m->data, msg_size);
+
+      {
+        char *new_data = realloc(m->data, msg_size);
+        if(!new_data) {
+          /* keep the old buffer so the caller can still free it */
+          LOGE("%s: realloc: %s", __func__, strerror(errno));
+          goto exit;
+        }
+        m->data = new_data;
+      }
       start_info = (struct cmd_start_info *) m->data;
-      
-      if(!m->data) {
-        LOGE("%s: realloc: %s", __func__, strerror(errno));
-        goto exit;
-      }
       
       wpos = m->data + m->head.size;
       for(rpos=start;rpos<end;rpos++) {
@@ -387,7 +460,7 @@ int parse_cmd(JNIEnv *env, handler *h, jstring jcmd, message *m) {
       }
       *(m->data + msg_size -1) = '\0';
       
-      m->head.size = msg_size;
+      m->head.size = (uint16_t) msg_size;
       
       start_info->argc++;
       
@@ -396,236 +469,337 @@ int parse_cmd(JNIEnv *env, handler *h, jstring jcmd, message *m) {
     }
   }
   
+  if(status & (INSIDE_SINGLE_QUOTE | INSIDE_DOUBLE_QUOTE)) {
+    LOGW("%s: unterminated quote in command", __func__);
+    goto exit;
+  }
+
   ret = 0;
-  
+
   goto exit;
-  
+
   jni_error:
   if((*env)->ExceptionCheck(env)) {
     (*env)->ExceptionDescribe(env);
     (*env)->ExceptionClear(env);
   }
-  
+
   exit:
-  
+
   if(utf)
     (*env)->ReleaseStringUTFChars(env, jcmd, utf);
-  
+
   return ret;
 }
 
 int parse_env(JNIEnv *env, jobjectArray jenv, message *m) {
-  size_t len;
+  jsize len, i;
   const char *utf;
-  jstring *jstr;
-  int i, ret;
-  
-  len = (*env)->GetArrayLength(env, jenv);
+  jstring jstr;
+  int ret;
+
   ret = -1;
-  utf=NULL;
-  
-  for(i=0;i < len; i++) {
-    
+  utf = NULL;
+  jstr = NULL;
+
+  if(!env || !jenv || !message_has_size(m, sizeof(struct cmd_start_info)))
+    return -1;
+
+  len = (*env)->GetArrayLength(env, jenv);
+
+  if(len < 0 || len > 256) {
+    LOGE("%s: invalid environment size %d", __func__, (int) len);
+    return -1;
+  }
+
+  for(i = 0; i < len; i++) {
+
     jstr = (jstring) (*env)->GetObjectArrayElement(env, jenv, i);
-    
+
     if(!jstr) goto jni_error;
-    
+
     utf = (*env)->GetStringUTFChars(env, jstr, NULL);
-    
+
     if(!utf) goto jni_error;
-    
+
     if(string_array_add(m, offsetof(struct cmd_start_info, data), (char *) utf)) {
-      LOGE("%s: cannot append '%s' to message", __func__, utf);
+      /* never log the value: environment entries can carry secrets */
+      LOGE("%s: cannot append environment entry to message", __func__);
       goto exit;
     }
-    
+
     (*env)->ReleaseStringUTFChars(env, jstr, utf);
-    utf=NULL;
+    utf = NULL;
+
+    /* do not leak one local reference per environment entry */
+    (*env)->DeleteLocalRef(env, jstr);
+    jstr = NULL;
   }
-  
+
   ret = 0;
-  
+
   goto exit;
-  
+
   jni_error:
   if((*env)->ExceptionCheck(env)) {
     (*env)->ExceptionDescribe(env);
     (*env)->ExceptionClear(env);
   }
-  
+
   exit:
-  
-  if(utf)
+
+  if(utf && jstr)
     (*env)->ReleaseStringUTFChars(env, jstr, utf);
-  
+
+  if(jstr)
+    (*env)->DeleteLocalRef(env, jstr);
+
   return ret;
-  
 }
 
 int start_command(JNIEnv *env, jclass clazz __attribute__((unused)), jstring jhandler, jstring jcmd, jobjectArray jenv) {
   const char *utf;
   handler *h;
-  int id;
+  int id, send_error, child_count;
   struct cmd_start_info *start_info;
   message *m;
-  child_node *c;
-  
+  child_node *c, *tmp;
+
   id = -1;
-  m=NULL;
-  c=NULL;
-  utf=NULL;
-  
+  m = NULL;
+  c = NULL;
+  h = NULL;
+  utf = NULL;
+
+  if(!env)
+    return -1;
+
   if(!authenticated()) {
     LOGE("%s: not authenticated", __func__);
     return -1;
   }
-  
+
   if(!jhandler) {
     LOGE("%s: handler cannot be null", __func__);
     return -1;
   }
-  
+
   utf = (*env)->GetStringUTFChars(env, jhandler, NULL);
-  
+
   if(!utf) {
     LOGE("%s: cannot get handler name", __func__);
     goto jni_error;
   }
-  
+
   h = get_handler_by_name(utf);
-  
+
   if(!h) {
-    LOGE("%s: handler \"%s\" not found", __func__, utf);
+    LOGE("%s: handler not found", __func__);
     goto exit;
   }
-  
+
   (*env)->ReleaseStringUTFChars(env, jhandler, utf);
-  utf=NULL;
-  
+  utf = NULL;
+
+  /* bound the number of concurrent children */
+  child_count = 0;
+  pthread_mutex_lock(&(children.control.mutex));
+  for(tmp = (child_node *) children.list.head; tmp;
+      tmp = (child_node *) tmp->next)
+    child_count++;
+  pthread_mutex_unlock(&(children.control.mutex));
+
+  if(child_count >= 256) {
+    LOGE("%s: too many running children", __func__);
+    goto exit;
+  }
+
   m = create_message(get_sequence(&ctrl_seq, &ctrl_seq_lock),
                       sizeof(struct cmd_start_info), CTRL_ID);
-  
+
   if(!m) {
     LOGE("%s: cannot create messages", __func__);
     goto exit;
   }
-  
+
   start_info = (struct cmd_start_info *) m->data;
   start_info->cmd_action = CMD_START;
-  start_info->hid = h->id;
-  
+  start_info->hid = (char) h->id;
+
   if(jcmd && parse_cmd(env, h, jcmd, m)) {
     LOGE("%s: cannot parse command", __func__);
     goto exit;
   }
-  
+
   if(jenv && parse_env(env, jenv, m)) {
     LOGE("%s: cannot parse environment", __func__);
     goto exit;
   }
-  
+
   // create child
-  
+
   c = create_child(m->head.seq);
-  
+
   if(!c) {
-    LOGE("%s: cannot craete child", __func__);
+    LOGE("%s: cannot create child", __func__);
     goto exit;
   }
-  
+
+  /* the child takes over our reference to the handler */
   c->handler = h;
-  
+  h = NULL;
+
   // add child to list
-  
+
   pthread_mutex_lock(&(children.control.mutex));
   list_add(&(children.list), (node *) c);
   pthread_mutex_unlock(&(children.control.mutex));
-  
+
   // send message to cSploitd
-  
+
   pthread_mutex_lock(&write_lock);
-  // OPTIMIZATION: use id to store return value for later check
-  id = send_message(sockfd, m);
+  send_error = send_message(sockfd, m);
   pthread_mutex_unlock(&write_lock);
-  
-  if(id) {
+
+  if(send_error) {
     LOGE("%s: cannot send messages", __func__);
-    // mark it as failed
+    pthread_mutex_lock(&(children.control.mutex));
     c->id = CTRL_ID;
     c->seq = 0;
+    pthread_mutex_unlock(&(children.control.mutex));
   }
-  
-  id=-1;
-  
+
   // wait for CMD_STARTED or CMD_FAIL
-  
+
   pthread_mutex_lock(&(children.control.mutex));
-  
-  while(c->seq && children.control.active)
-    pthread_cond_wait(&(children.control.cond), &(children.control.mutex));
-  
-  if(c->id == CTRL_ID || c->seq) { // command failed
+
+  while(c->seq && children.control.active) {
+    if(control_wait_timeout(&(children.control), 30) == ETIMEDOUT) {
+      LOGE("%s: timed out waiting for command to start", __func__);
+      break;
+    }
+  }
+
+  if(c->id == CTRL_ID || c->seq) { // command failed or timed out
     list_del(&(children.list), (node *) c);
+    if(!c->seq) {
+      /* definitively failed: nobody else can reach c anymore */
+      pthread_mutex_unlock(&(children.control.mutex));
+      free_child(c);
+      c = NULL;
+      pthread_mutex_lock(&(children.control.mutex));
+    }
+    /* on timeout c is deliberately leaked (still referenced by the
+     * pending sequence if the daemon answers late) rather than freed
+     * under another thread */
   } else {
     id = c->id;
   }
-  
-  c->pending = 0;
-  
+
+  if(c)
+    c->pending = 0;
+
   pthread_mutex_unlock(&(children.control.mutex));
-  
+
   pthread_cond_broadcast(&(children.control.cond));
-  
+
   if(id != -1) {
     LOGI("%s: child #%d started", __func__, id);
-  } else if(c->seq) {
-    LOGW("%s: pending child cancelled", __func__);
   } else {
     LOGW("%s: cannot start command", __func__);
   }
-  
+
   goto exit;
-  
+
   jni_error:
   if((*env)->ExceptionCheck(env)) {
     (*env)->ExceptionDescribe(env);
     (*env)->ExceptionClear(env);
   }
-  
+
   exit:
-  
+
   if(m)
     free_message(m);
-  
+
+  if(h)
+    release_handler(h);
+
   if(utf)
     (*env)->ReleaseStringUTFChars(env, jhandler, utf);
-  
+
   return id;
 }
 
-void kill_child(JNIEnv *env, jclass clazz __attribute__((unused)), int id, int signal) {
+void kill_child(JNIEnv *env __attribute__((unused)),
+                jclass clazz __attribute__((unused)), int id, int signal) {
   message *m;
   int send_error;
   struct cmd_signal_info *signal_info;
-  
-  m = create_message(get_sequence(&ctrl_seq, &ctrl_seq_lock),
-                     sizeof(struct cmd_signal_info), CTRL_ID);
-  
-  if(!m) {
-    LOGE("%s: cannot crate messages", __func__);
+  child_node *c;
+
+  /* same authentication gate as StartCommand/SendTo */
+  if(!authenticated()) {
+    LOGE("%s: not authenticated", __func__);
     return;
   }
-  
+
+  if(id <= CTRL_ID || id > UINT16_MAX) {
+    LOGE("%s: invalid child id %d", __func__, id);
+    return;
+  }
+
+  /* only signals that make sense for a child process */
+  switch(signal) {
+    case SIGHUP:
+    case SIGINT:
+    case SIGQUIT:
+    case SIGKILL:
+    case SIGTERM:
+    case SIGUSR1:
+    case SIGUSR2:
+    case SIGPIPE:
+    case SIGALRM:
+    case SIGSTOP:
+    case SIGCONT:
+      break;
+    default:
+      LOGE("%s: refusing to send signal %d", __func__, signal);
+      return;
+  }
+
+  /* the child must be one of ours */
+  pthread_mutex_lock(&(children.control.mutex));
+  for(c = (child_node *) children.list.head;
+      c && c->id != id;
+      c = (child_node *) c->next);
+  pthread_mutex_unlock(&(children.control.mutex));
+
+  if(!c) {
+    LOGE("%s: child #%d not found", __func__, id);
+    return;
+  }
+
+  m = create_message(get_sequence(&ctrl_seq, &ctrl_seq_lock),
+                     sizeof(struct cmd_signal_info), CTRL_ID);
+
+  if(!m) {
+    LOGE("%s: cannot create messages", __func__);
+    return;
+  }
+
   signal_info = (struct cmd_signal_info *) m->data;
-  
+
   signal_info->cmd_action = CMD_SIGNAL;
-  signal_info->id = id;
-  signal_info->signal = signal;
-  
+  signal_info->id = (uint16_t) id;
+  signal_info->signal = (unsigned int) signal;
+
   pthread_mutex_lock(&write_lock);
   send_error = send_message(sockfd, m);
   pthread_mutex_unlock(&write_lock);
-  
+
+  free_message(m);
+
   if(send_error) {
     LOGE("%s: cannot send messages", __func__);
   }

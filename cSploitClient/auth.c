@@ -17,7 +17,9 @@
  */
 
 #include <jni.h>
+#include <errno.h>
 #include <stddef.h>
+#include <string.h>
 
 #include <csploit/control_messages.h>
 #include <csploit/message.h>
@@ -26,6 +28,7 @@
 #include <csploit/str_array.h>
 
 #include "command.h"
+#include "validate.h"
 #include "log.h"
 #include "connection.h"
 #include "controller.h"
@@ -60,7 +63,10 @@ jboolean jlogin(JNIEnv *env, jclass clazz, jstring jusername, jstring jhash) {
   m=NULL;
   username=NULL;
   pswd_hash=NULL;
-  
+
+  if(!env || !jusername || !jhash)
+    return JNI_FALSE;
+
   username = (char *) (*env)->GetStringUTFChars(env, jusername, NULL);
   
   if(!username) goto jni_error;
@@ -79,6 +85,13 @@ jboolean jlogin(JNIEnv *env, jclass clazz, jstring jusername, jstring jhash) {
   auth_info = (struct auth_info *) m->data;
   auth_info->auth_code = AUTH;
   
+  /* credentials are short; reject absurd lengths instead of building
+   * an oversized message (and never log their contents) */
+  if(strlen(username) > 1024 || strlen(pswd_hash) > 1024) {
+    LOGE("%s: credentials too long", __func__);
+    goto exit;
+  }
+
   if( string_array_add(m, offsetof(struct auth_info, data), username) ||
       string_array_add(m, offsetof(struct auth_info, data), pswd_hash)) {
     LOGE("%s: cannot append string to message", __func__);
@@ -93,17 +106,28 @@ jboolean jlogin(JNIEnv *env, jclass clazz, jstring jusername, jstring jhash) {
   if(send_message(sockfd, m)) {
     pthread_mutex_unlock(&write_lock);
     LOGE("%s: cannot send message", __func__);
+    pthread_mutex_lock(&logged.control.mutex);
+    logged.status = LOGIN_FAIL;
+    pthread_mutex_unlock(&logged.control.mutex);
     goto exit;
   }
   pthread_mutex_unlock(&write_lock);
-  
+
   pthread_mutex_lock(&logged.control.mutex);
   while(logged.status == LOGIN_WAIT && logged.control.active) {
-    pthread_cond_wait(&(logged.control.cond), &(logged.control.mutex));
+    /* the daemon delays failed logins by a few seconds; 15s is ample
+     * and keeps a silent daemon from hanging the Java thread forever */
+    if(control_wait_timeout(&(logged.control), 15) == ETIMEDOUT) {
+      LOGE("%s: timed out waiting for authentication", __func__);
+      logged.status = LOGIN_FAIL;
+      break;
+    }
   }
   auth_ok = logged.status == LOGIN_OK;
   pthread_mutex_unlock(&logged.control.mutex);
-  
+
+  goto exit;
+
   
   jni_error:
   if((*env)->ExceptionCheck(env)) {
@@ -142,8 +166,17 @@ void on_unexcpected_auth_fail() {
 int on_auth_status(message *m) {
   struct auth_status_info *status_info;
   enum login_status previous_status;
-  
+
+  if(!message_has_size(m, sizeof(struct auth_status_info)))
+    return -1;
+
   status_info = (struct auth_status_info *) m->data;
+
+  if(status_info->auth_code != AUTH_OK &&
+     status_info->auth_code != AUTH_FAIL) {
+    LOGW("%s: unknown auth code: %02hhX", __func__, status_info->auth_code);
+    return -1;
+  }
   
   pthread_mutex_lock(&(logged.control.mutex));
   previous_status = logged.status;
@@ -167,7 +200,7 @@ int on_auth_status(message *m) {
  * @brief check if we are authenticated into the server
  * @returns 1 if logged in, 0 if not.
  */
-inline int authenticated() {
+int authenticated() {
   register int ret;
   
   pthread_mutex_lock(&(logged.control.mutex));
@@ -202,4 +235,5 @@ void auth_on_disconnect() {
   logged.control.active = 0;
   logged.status = LOGIN_FAIL;
   pthread_mutex_unlock(&(logged.control.mutex));
+  pthread_cond_broadcast(&(logged.control.cond));
 }

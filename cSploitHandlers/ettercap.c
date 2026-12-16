@@ -29,6 +29,7 @@
 #include <csploit/str_array.h>
 
 #include "handler.h"
+#include "parse_util.h"
 #include "ettercap.h"
 #include "common_regex.h"
 
@@ -46,25 +47,35 @@ handler handler_info = {
   "ettercap"                  // handler name
 };
 
-regex_t ready_pattern, account_pattern;
+static regex_t ready_pattern, account_pattern;
+static int patterns_ready;
 
 __attribute__((constructor))
-void ettercap_init() {
+static void ettercap_init() {
   int ret;
-  
+
   if((ret = regcomp(&ready_pattern, "for inline help", REG_ICASE))) {
-    print(ERROR, "regcomp(ready_pattern): %d", ret);
+    print(ERROR, "regcomp(ready_pattern): %d, handler disabled", ret);
+    handler_info.enabled = 0;
+    return;
   }
   //TODO: search for dissectors that does not match this line and create a specific regex ( or change thier sources )
   if((ret = regcomp(&account_pattern, "^([^ ]+).*[^0-9](" IPv4_REGEX ").* -> USER: (.*)  PASS: ((.*)  [^ ]|(.*)$)", REG_EXTENDED | REG_ICASE))) {
-    print(ERROR, "regcomp(account_pattern): %d", ret);
+    print(ERROR, "regcomp(account_pattern): %d, handler disabled", ret);
+    regfree(&ready_pattern);
+    handler_info.enabled = 0;
+    return;
   }
+  patterns_ready = 1;
 }
 
 __attribute__((destructor))
-void ettercap_fini() {
-  regfree(&ready_pattern);
-  regfree(&account_pattern);
+static void ettercap_fini() {
+  if(patterns_ready) {
+    regfree(&ready_pattern);
+    regfree(&account_pattern);
+  }
+  patterns_ready = 0;
 }
 
 
@@ -72,7 +83,7 @@ void ettercap_fini() {
  * @brief search for the ready message in ettercap output.
  * @returns a ::message on success, NULL on error.
  */
-message *parse_ettercap_ready(char *line) {
+static message *parse_ettercap_ready(char *line) {
   message *m;
   
   if(regexec(&ready_pattern, line, 0, NULL, 0))
@@ -94,7 +105,7 @@ message *parse_ettercap_ready(char *line) {
  * @brief search for accounts in ettercap output.
  * @returns a ::message on success, NULL on error.
  */
-message *parse_ettercap_account(char *line) {
+static message *parse_ettercap_account(char *line) {
   regmatch_t pmatch[6];
   struct ettercap_account_info *account_info;
   message *m;
@@ -102,7 +113,11 @@ message *parse_ettercap_account(char *line) {
   
   if(regexec(&account_pattern, line, 6, pmatch, 0))
     return NULL;
-  
+
+  if(pmatch[1].rm_so < 0 || pmatch[2].rm_so < 0 ||
+     pmatch[3].rm_so < 0 || pmatch[4].rm_so < 0)
+    return NULL;
+
   m = create_message(0, sizeof(struct ettercap_account_info), 0);
   
   if(!m) {
@@ -120,7 +135,11 @@ message *parse_ettercap_account(char *line) {
   
   account_info = (struct ettercap_account_info *) m->data;
   account_info->ettercap_action = ACCOUNT;
-  account_info->address = inet_addr(line + pmatch[2].rm_so);
+
+  if(parse_ipv4(line + pmatch[2].rm_so, &(account_info->address))) {
+    free_message(m);
+    return NULL;
+  }
   
   if(string_array_add(m, array_start, line + pmatch[1].rm_so) ||
      string_array_add(m, array_start, line + pmatch[3].rm_so) ||
@@ -146,7 +165,7 @@ message *ettercap_output_parser(char *line) {
   message *m;
   register int i;
     
-  if(!strlen(line)) {
+  if(!patterns_ready || !handler_line_ok(line)) {
     return NULL;
   }
   

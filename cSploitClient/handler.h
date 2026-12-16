@@ -34,6 +34,9 @@ typedef struct handler {
   uint8_t reserved:6;
   
   char *name;             ///< an human readable identifier
+
+  int refs;               ///< reference count (list + children + callers)
+  int removed;            ///< unlinked from ::handlers; free at refs == 0
 } handler;
 
 enum handlers_loading_status {
@@ -66,6 +69,7 @@ jboolean jload_handlers(JNIEnv *, jclass);
 void unload_handlers(void);
 int on_handler(struct message *);
 jobjectArray get_handlers(JNIEnv *, jclass);
-handler *get_handler_by_name(const char *);
+handler *get_handler_by_name(const char *);   ///< caller must release_handler()
+void release_handler(handler *);
 
 #endif

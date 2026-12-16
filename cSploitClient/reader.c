@@ -37,11 +37,18 @@ void *reader(void *arg) {
   message *m;
   
   while((m = read_message(sockfd))) {
-    if(enqueue_message(&(incoming_messages), m)) {
-      LOGE("%s: cannot enqueue messages", __func__);
-      dump_message(m);
+    if(!m->data || !m->head.size) {
+      LOGE("%s: dropping empty message", __func__);
       free_message(m);
-      break;
+      continue;
+    }
+    if(enqueue_message(&(incoming_messages), m)) {
+      /* queue full/disabled (see msgqueue caps in common): drop this
+       * message instead of killing the reader.  Never dump_message():
+       * it would log credentials and captured secrets. */
+      LOGE("%s: cannot enqueue messages, dropping one", __func__);
+      free_message(m);
+      continue;
     }
   }
   
@@ -62,6 +69,8 @@ int start_reader() {
   }
   if(pthread_create(&reader_tid, NULL, reader, NULL)) {
     LOGE("%s: pthread_create: %s", __func__, strerror(errno));
+    reader_tid = 0;
+    control_deactivate(&(incoming_messages.control));
     return -1;
   }
   return 0;

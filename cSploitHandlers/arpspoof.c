@@ -22,6 +22,7 @@
 #include <csploit/logger.h>
 
 #include "handler.h"
+#include "parse_util.h"
 #include "arpspoof.h"
 
 
@@ -39,20 +40,27 @@ handler handler_info = {
   "arpspoof"                  // handler name
 };
 
-regex_t error_pattern;
+static regex_t error_pattern;
+static int error_pattern_ready;
 
 __attribute__((constructor))
-void arpspoof_init() {
+static void arpspoof_init() {
   int ret;
-  
+
   if((ret = regcomp(&error_pattern, "^\\[ERROR\\] ", REG_ICASE))) {
-    print(ERROR, "regcomp(error_pattern): %d", ret);
+    /* abort this handler: never regexec() an uncompiled pattern */
+    print(ERROR, "regcomp(error_pattern): %d, handler disabled", ret);
+    handler_info.enabled = 0;
+    return;
   }
+  error_pattern_ready = 1;
 }
 
 __attribute__((destructor))
-void arpspoof_fini() {
-  regfree(&error_pattern);
+static void arpspoof_fini() {
+  if(error_pattern_ready)
+    regfree(&error_pattern);
+  error_pattern_ready = 0;
 }
 
 /**
@@ -64,14 +72,13 @@ message *arpspoof_output_parser(char *line) {
   message *m;
   size_t len;
   
-  len = strlen(line);
-  
-  if(!len) {
+  if(!error_pattern_ready || !handler_line_ok(line))
     return NULL;
-  }
-  
+
+  len = strlen(line);
+
   m = NULL;
-  
+
   if(regexec(&error_pattern, line, 0, NULL, 0))
     return NULL;
   

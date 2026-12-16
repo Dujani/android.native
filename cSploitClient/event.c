@@ -17,6 +17,9 @@
  * 
  */
 
+#include <limits.h>
+#include <stddef.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <errno.h>
 #include <string.h>
@@ -24,6 +27,7 @@
 #include <csploit/str_array.h>
 
 #include "log.h"
+#include "validate.h"
 #include "cache.h"
 #include "child.h"
 
@@ -48,7 +52,7 @@ jobject create_newline_event(JNIEnv *env, void *arg) {
   str = NULL;
   newline = NULL;
   
-  str = (*env)->NewStringUTF(env, (const char *)arg);
+  str = new_string_utf_safe(env, (const char *)arg);
   
   if(!str) goto jni_error;
   
@@ -84,7 +88,7 @@ jobject create_stderrnewline_event(JNIEnv *env, void *arg) {
   str = NULL;
   stderr_newline = NULL;
   
-  str = (*env)->NewStringUTF(env, (const char *) arg);
+  str = new_string_utf_safe(env, (const char *) arg);
   
   if(!str) goto jni_error;
   
@@ -117,7 +121,10 @@ jobject create_stderrnewline_event(JNIEnv *env, void *arg) {
  */
 jobject create_child_end_event(JNIEnv *env, void *arg) {
   jobject event;
-  
+
+  if(!env || !arg)
+    return NULL;
+
   event = (*env)->NewObject(env,
                             cache.csploit.events.child_end.class,
                             cache.csploit.events.child_end.ctor,
@@ -140,7 +147,10 @@ jobject create_child_end_event(JNIEnv *env, void *arg) {
  */
 jobject create_child_died_event(JNIEnv *env, int signal) {
   jobject event;
-  
+
+  if(!env || signal < 0 || signal > 64)
+    return NULL;
+
   event = (*env)->NewObject(env,
                             cache.csploit.events.child_died.class,
                             cache.csploit.events.child_died.ctor,
@@ -171,7 +181,14 @@ jobject inaddr_to_inetaddress(JNIEnv *env, in_addr_t a) {
     return NULL;
   
   (*env)->SetByteArrayRegion(env, ary, 0, sizeof(a), (const jbyte *) &a);
-  
+
+  if((*env)->ExceptionCheck(env)) {
+    (*env)->ExceptionDescribe(env);
+    (*env)->ExceptionClear(env);
+    (*env)->DeleteLocalRef(env, ary);
+    return NULL;
+  }
+
   res = (*env)->CallStaticObjectMethod(env, cache.java.net.inetaddress.class,
                                        cache.java.net.inetaddress.getByAddress, NULL, ary);
   
@@ -196,6 +213,9 @@ jobject create_hop_event(JNIEnv *env, message *m) {
   struct nmap_hop_info *hop_info;
   char *pos;
   
+  if(!env || !message_has_size(m, sizeof(struct nmap_hop_info)))
+    return NULL;
+
   hop_info = (struct nmap_hop_info*) m->data;
   jname = NULL;
   res = NULL;
@@ -208,7 +228,7 @@ jobject create_hop_event(JNIEnv *env, message *m) {
   pos = string_array_next(m, hop_info->name, NULL);
   
   if(pos) {
-    jname = (*env)->NewStringUTF(env, pos);
+    jname = new_string_utf_safe(env, pos);
     if(!jname) goto cleanup;
   }
   
@@ -246,27 +266,32 @@ jobject create_port_event(JNIEnv *env, void *arg) {
   char *pos;
   
   res = NULL;
+  jproto = NULL;
   jservice = jversion = NULL;
   m = (message *) arg;
+
+  if(!env || !message_has_size(m, sizeof(struct nmap_service_info)))
+    return NULL;
+
   service_info = (struct nmap_service_info *) m->data;
   
   switch(service_info->proto) {
     case TCP:
-      jproto = (*env)->NewStringUTF(env, "tcp");
+      jproto = new_string_utf_safe(env, "tcp");
       break;
     case UDP:
-      jproto = (*env)->NewStringUTF(env, "udp");
+      jproto = new_string_utf_safe(env, "udp");
       break;
     case ICMP:
-      jproto = (*env)->NewStringUTF(env, "icmp");
+      jproto = new_string_utf_safe(env, "icmp");
       break;
     case IGMP:
-      jproto = (*env)->NewStringUTF(env, "igmp");
+      jproto = new_string_utf_safe(env, "igmp");
       break;
     default:
       LOGW("%s: unrecognized port protocol: %02hhX", __func__, service_info->proto);
     case UNKNOWN:
-      jproto = (*env)->NewStringUTF(env, "unknown");
+      jproto = new_string_utf_safe(env, "unknown");
       break;
   }
   
@@ -275,14 +300,14 @@ jobject create_port_event(JNIEnv *env, void *arg) {
   pos = string_array_next(m, service_info->service, NULL);
   
   if(pos) {
-    jservice = (*env)->NewStringUTF(env, pos);
+    jservice = new_string_utf_safe(env, pos);
     if(!jservice) goto cleanup;
   }
   
   pos = string_array_next(m, service_info->service, pos);
   
   if(pos) {
-    jversion = (*env)->NewStringUTF(env, pos);
+    jversion = new_string_utf_safe(env, pos);
     if(!jversion) goto cleanup;
   }
   
@@ -317,45 +342,54 @@ jobject create_port_event(JNIEnv *env, void *arg) {
  * @param arg a pointer to ::nmap_os_info
  * @returns a new object on success, NULL on error.
  */
-jobject create_os_event(JNIEnv *env, void *arg) {
+jobject create_os_event(JNIEnv *env, message *m) {
   jstring jos, jtype;
   jobject res;
   struct nmap_os_info *os_info;
-  char *pos;
-  
+  char *os_name, *os_type;
+
   res = NULL;
   jtype = jos = NULL;
-  
-  os_info = (struct nmap_os_info *) arg;
-  
-  for(pos=os_info->os;*pos!='\0';pos++);
-  
-  jos = (*env)->NewStringUTF(env, os_info->os);
-  
+
+  if(!env || !message_has_size(m, sizeof(struct nmap_os_info)))
+    return NULL;
+
+  os_info = (struct nmap_os_info *) m->data;
+
+  /* both strings must be NUL-terminated inside the message; the old
+   * code scanned for the terminator without any bound */
+  os_name = string_array_next(m, os_info->os, NULL);
+  os_type = os_name ? string_array_next(m, os_info->os, os_name) : NULL;
+
+  if(!os_name || !os_type)
+    return NULL;
+
+  jos = new_string_utf_safe(env, os_name);
+
   if(!jos) goto cleanup;
-  
-  jtype = (*env)->NewStringUTF(env, pos + 1);
-  
+
+  jtype = new_string_utf_safe(env, os_type);
+
   if(!jtype) goto cleanup;
-  
+
   res = (*env)->NewObject(env,
                           cache.csploit.events.os.class,
                           cache.csploit.events.os.ctor,
                           (jshort)(os_info->accuracy), jos, jtype);
-  
+
   cleanup:
-  
+
   if((*env)->ExceptionCheck(env)) {
     (*env)->ExceptionDescribe(env);
     (*env)->ExceptionClear(env);
   }
-  
+
   if(jtype)
     (*env)->DeleteLocalRef(env, jtype);
-  
+
   if(jos)
     (*env)->DeleteLocalRef(env, jos);
-  
+
   return res;
 }
 
@@ -392,30 +426,39 @@ jobject create_account_event(JNIEnv *env, void *arg) {
   char *pos;
   
   res = NULL;
+  addr = NULL;
   jproto = juser = jpswd = NULL;
   m = (message *) arg;
-  
+
+  if(!env || !message_has_size(m, sizeof(struct ettercap_account_info)))
+    return NULL;
+
   account_info = (struct ettercap_account_info *) m->data;
-  
+
   addr = inaddr_to_inetaddress(env, account_info->address);
-  
+
   if(!addr) return NULL;
-  
-  pos = account_info->data;
-  
-  jproto = (*env)->NewStringUTF(env, pos);
-  
+
+  /* protocol, username and password must all be present and
+   * NUL-terminated inside the message */
+  pos = string_array_next(m, account_info->data, NULL);
+  if(!pos) goto cleanup;
+
+  jproto = new_string_utf_safe(env, pos);
+
   if(!jproto) goto cleanup;
-  
+
   pos = string_array_next(m, account_info->data, pos);
-  
-  juser = (*env)->NewStringUTF(env, pos);
-  
+  if(!pos) goto cleanup;
+
+  juser = new_string_utf_safe(env, pos);
+
   if(!juser) goto cleanup;
-  
+
   pos = string_array_next(m, account_info->data, pos);
-  
-  jpswd = (*env)->NewStringUTF(env, pos);
+  if(!pos) goto cleanup;
+
+  jpswd = new_string_utf_safe(env, pos);
   
   if(!jpswd) goto cleanup;
   
@@ -458,7 +501,11 @@ jobject create_message_event(JNIEnv *env, message *m) {
   
   jseverity = jmessage = NULL;
   res = NULL;
-  
+
+  if(!env || !message_has_size(m, sizeof(struct hydra_warning_info) + 1) ||
+     !message_string_ok(m, ((struct hydra_warning_info *) m->data)->text))
+    return NULL;
+
   switch(m->data[0]) {
     case HYDRA_WARNING:
       severity = "WARNING";
@@ -474,10 +521,10 @@ jobject create_message_event(JNIEnv *env, message *m) {
       return NULL;
   }
   
-  jseverity = (*env)->NewStringUTF(env, severity);
+  jseverity = new_string_utf_safe(env, severity);
   if(!jseverity) goto cleanup;
   
-  jmessage = (*env)->NewStringUTF(env, message);
+  jmessage = new_string_utf_safe(env, message);
   if(!jmessage) goto cleanup;
       
   
@@ -512,20 +559,18 @@ jobject create_attempts_event(JNIEnv *env, message *m) {
   jlong jsent, jleft, jelapsed, jeta;
   struct hydra_attempts_info *attempts_info;
   
+  if(!env || !message_has_size(m, sizeof(struct hydra_attempts_info)))
+    return NULL;
+
   attempts_info = (struct hydra_attempts_info *) m->data;
-  
-  if(attempts_info->sent > INT64_MAX) {
-    LOGW("%s: sent logins exceed maximum Java long value", __func__);
-  }
-  
-  if(attempts_info->left > INT64_MAX) {
-    LOGW("%s: left logins exceed maximum Java long value", __func__);
-  }
-  
-  jsent = attempts_info->sent;
-  jleft = attempts_info->left;
-  jelapsed = attempts_info->elapsed;
-  jeta = attempts_info->eta;
+
+  /* clamp instead of wrapping to a negative Java long */
+  jsent = attempts_info->sent > (unsigned long) INT64_MAX ?
+          INT64_MAX : (jlong) attempts_info->sent;
+  jleft = attempts_info->left > (unsigned long) INT64_MAX ?
+          INT64_MAX : (jlong) attempts_info->left;
+  jelapsed = (jlong) attempts_info->elapsed;
+  jeta = (jlong) attempts_info->eta;
   
   res = (*env)->NewObject(env,
                         cache.csploit.events.attempts.class,
@@ -555,8 +600,11 @@ jobject create_login_event(JNIEnv *env, message *m) {
   pos = NULL;
   jlogin = jpswd = NULL;
   
+  if(!env || !message_has_size(m, sizeof(struct hydra_login_info)))
+    return NULL;
+
   login_info = (struct hydra_login_info *) m->data;
-  
+
   if(login_info->contents & HAVE_ADDRESS) {
     addr = inaddr_to_inetaddress(env, login_info->address);
     if(!addr) return NULL;
@@ -564,15 +612,17 @@ jobject create_login_event(JNIEnv *env, message *m) {
   
   if(login_info->contents & HAVE_LOGIN) {
     pos = string_array_next(m, login_info->data, pos);
-    
-    jlogin = (*env)->NewStringUTF(env, pos);
+    if(!pos) goto cleanup;
+
+    jlogin = new_string_utf_safe(env, pos);
     if(!jlogin) goto cleanup;
   }
-  
+
   if(login_info->contents & HAVE_PASSWORD) {
     pos = string_array_next(m, login_info->data, pos);
-    
-    jpswd = (*env)->NewStringUTF(env, pos);
+    if(!pos) goto cleanup;
+
+    jpswd = new_string_utf_safe(env, pos);
     if(!jpswd) goto cleanup;
   }
   
@@ -610,6 +660,9 @@ jobject create_packet_event(JNIEnv *env, message *m) {
   jobject src, dst, res;
   struct tcpdump_packet_info *packet_info;
   
+  if(!env || !message_has_size(m, sizeof(struct tcpdump_packet_info)))
+    return NULL;
+
   packet_info = (struct tcpdump_packet_info *) m->data;
   
   src = inaddr_to_inetaddress(env, packet_info->src);
@@ -645,9 +698,12 @@ jobject create_packet_event(JNIEnv *env, message *m) {
 jobject create_fusebind_event(JNIEnv *env, message *m) {
   jobject res;
   char *src, *mnt;
-  jstring *jsrc, *jmnt;
+  jstring jsrc, jmnt;
   struct fusemount_bind_info *bind_info;
-  
+
+  if(!env || !message_has_size(m, sizeof(struct fusemount_bind_info)))
+    return NULL;
+
   bind_info = (struct fusemount_bind_info *) m->data;
   res = NULL;
   jsrc = jmnt = NULL;
@@ -666,11 +722,11 @@ jobject create_fusebind_event(JNIEnv *env, message *m) {
     return NULL;
   }
   
-  jsrc = (*env)->NewStringUTF(env, src);
+  jsrc = new_string_utf_safe(env, src);
   
   if(!jsrc) goto jni_error;
   
-  jmnt = (*env)->NewStringUTF(env, mnt);
+  jmnt = new_string_utf_safe(env, mnt);
   
   if(!jmnt) goto jni_error;
   
@@ -715,6 +771,11 @@ jobject create_host_event(JNIEnv *env, message *m) {
   pos = NULL;
   jname = NULL;
   
+  eth_addr = NULL;
+
+  if(!env || !message_has_size(m, sizeof(struct nrdr_host_info)))
+    return NULL;
+
   hinfo = (struct nrdr_host_info *) m->data;
   
   ip_addr = inaddr_to_inetaddress(env, hinfo->ip_addr);
@@ -726,9 +787,9 @@ jobject create_host_event(JNIEnv *env, message *m) {
   (*env)->SetByteArrayRegion(env, eth_addr, 0, 6, (const jbyte *) hinfo->eth_addr);
   
   pos = string_array_next(m, hinfo->name, pos);
-  
+
   if(pos) {
-    jname = (*env)->NewStringUTF(env, hinfo->name);
+    jname = new_string_utf_safe(env, pos);
     if(!jname) goto cleanup;
   }
   
@@ -765,6 +826,9 @@ jobject create_hostlost_event(JNIEnv *env, message *m) {
   jobject res, addr;
   struct nrdr_host_del_info *hinfo;
   
+  if(!env || !message_has_size(m, sizeof(struct nrdr_host_del_info)))
+    return NULL;
+
   hinfo = (struct nrdr_host_del_info *) m->data;
   
   addr = inaddr_to_inetaddress(env, hinfo->ip_addr);
@@ -791,9 +855,13 @@ jobject create_hostlost_event(JNIEnv *env, message *m) {
  * @param e the event to send
  * @returns 0 on success, -1 on error.
  */
-int send_event(JNIEnv *env, child_node *c, jobject e) {
+int send_event(JNIEnv *env, int child_id, jobject e) {
+  if(!env || !e || child_id <= 0 || child_id > UINT16_MAX)
+    return -1;
+
   (*env)->CallStaticVoidMethod(env, cache.csploit.core.childmanager.class,
-                               cache.csploit.core.childmanager.on_event, c->id, e);
+                               cache.csploit.core.childmanager.on_event,
+                               (jint) child_id, e);
   
   if((*env)->ExceptionCheck(env)) {
     (*env)->ExceptionDescribe(env);
