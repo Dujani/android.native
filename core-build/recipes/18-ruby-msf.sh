@@ -8,7 +8,7 @@ fetch_and_extract "ruby-$RUBY_VERSION.tar.gz" \
   "d0d3bf3dd8c224a3c3b7ecd816a0f1b2cbcf4f87b5afcbdbe91d3fef177f351a" \
   "ruby-$RUBY_VERSION"
 cd "$SRC_DIR"
-sed -i 's/nl_langinfo(CODESET)/"UTF-8" \/* parche API24: sin nl_langinfo *\//' localeinit.c || true
+grep -rl 'nl_langinfo' --include='*.c' . | xargs sed -i 's/nl_langinfo(CODESET)/"UTF-8"/g' || true
 # Cross-compile: necesita ruby del host (runner) como baseruby.
 ./configure --host="$TARGET" --prefix="$PREFIX/tools/ruby" \
   --with-openssl-dir="$PREFIX" --with-zlib-dir="$PREFIX" \

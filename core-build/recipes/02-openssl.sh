@@ -16,7 +16,8 @@ mkdir -p "$WORK_DIR/fakebin"
 ln -sf "$CC" "$WORK_DIR/fakebin/aarch64-linux-android-gcc"
 ln -sf "$CXX" "$WORK_DIR/fakebin/aarch64-linux-android-g++"
 export PATH="$WORK_DIR/fakebin:$TOOLCHAIN/bin:$PATH"
-./Configure android-arm64 \
+export ANDROID_NDK_ROOT="$NDK" CROSS_COMPILE="$WORK_DIR/fakebin/aarch64-linux-android-"
+./Configure android-arm64 --cross-compile-prefix="$WORK_DIR/fakebin/aarch64-linux-android-" \
     -D__ANDROID_API__="$ANDROID_API" \
     --prefix="$PREFIX" \
     --openssldir="$PREFIX/ssl" \

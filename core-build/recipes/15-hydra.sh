@@ -11,7 +11,7 @@ export LIBS="-L$PREFIX/lib"
   --with-ssl="$PREFIX" --with-pcre="$PREFIX" \
   --disable-firebird --disable-ncp --disable-oracle --disable-afp \
   --disable-svn --disable-odbc || true
-sed -i 's|-I/usr/include||g; s|-I/usr/local/include||g' Makefile hydra*.mk 2>/dev/null || true
+sed -i 's|-I/usr/include||g; s|-I/usr/local/include||g; s| /mysql||g; s| /postgresql||g' Makefile hydra*.mk 2>/dev/null || true
 make -j"$JOBS" hydra || make -j"$JOBS"
 mkdir -p "$PREFIX/tools/hydra"
 cp hydra "$PREFIX/tools/hydra/hydra"

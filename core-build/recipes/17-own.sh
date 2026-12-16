@@ -27,7 +27,7 @@ done
 ls "$PREFIX/handlers/"
 # cliente JNI
 JNI_INC="$(find "$NDK" -name jni.h -path '*sysroot*' | head -1 | xargs dirname)"
-$CC $CFLAGS $INC -I"$JNI_INC" -shared "$REPO"/cSploitClient/*.c \
+$CC $CFLAGS $INC -I"$JNI_INC" "-D_U_=__attribute__((unused))" -shared "$REPO"/cSploitClient/*.c \
   -o "$PREFIX/lib/libcSploitClient.so" "$PREFIX/lib/libcSploitCommon.a" -llog -lm
 test -f "$PREFIX/lib/libcSploitClient.so"
 # arpspoof propio
