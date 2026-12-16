@@ -44,6 +44,7 @@ RECIPES=(
     16-ettercap
     17-own
     18-ruby-msf
+    19-msf-gems
 )
 
 # Preflight: herramientas del host que las recetas necesitan.

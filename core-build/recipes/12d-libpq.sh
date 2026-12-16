@@ -39,7 +39,7 @@ meson setup build-android --cross-file "$WORK_DIR/android-cross.ini" \
   -Dreadline=disabled -Dzlib=disabled -Dlibxml=disabled \
   -Dlibxslt=disabled -Dllvm=disabled -Dplperl=disabled \
   -Dplpython=disabled -Dpltcl=disabled -Dnls=disabled \
-  -Ddocs=disabled -Dtests=disabled -Dextra_include_dirs="$PREFIX/include" \
+  -Ddocs=disabled -Dextra_include_dirs="$PREFIX/include" \
   -Dextra_lib_dirs="$PREFIX/lib"
 # Solo cliente: libpq + comunes. Nada de servidor.
 ninja -C build-android -j"$JOBS" \
