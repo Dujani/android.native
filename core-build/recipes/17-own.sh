@@ -21,7 +21,7 @@ test -f "$PREFIX/cSploitd"
 # handlers .so (raw/blind quedan tras allowlist del daemon fase2)
 for f in "$REPO"/cSploitHandlers/*.c; do
   name="$(basename "$f" .c)"
-  $CC $CFLAGS $INC -shared "$f" -o "$PREFIX/handlers/$name.so" \
+  $CC $CFLAGS $INC -DCSPLOIT_HANDLER_ABI_VERSION=2 -shared "$f" -o "$PREFIX/handlers/$name.so" \
     "$PREFIX/lib/libcSploitCommon.a" -lm || echo "handler $name FALLO"
 done
 ls "$PREFIX/handlers/"

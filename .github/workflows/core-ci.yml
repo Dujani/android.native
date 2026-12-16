@@ -104,6 +104,19 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
+      - name: Empaquetar por componentes
+        if: always()
+        run: bash core-build/package.sh || true
+
+      - name: Subir componentes y manifiesto
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: core-components-arm64-v8a-api${{ env.ANDROID_API }}
+          path: core-build/dist
+          if-no-files-found: warn
+          retention-days: 14
+
       - name: Subir prefijo compilado
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
