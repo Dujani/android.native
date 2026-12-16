@@ -8,6 +8,8 @@ URL="https://ftp.postgresql.org/pub/source/v$VERSION/$ARCHIVE"
 SHA256="763a0da85d78278db309b7fdc63dc7f980b256507a97384f074a6c78dd6d926a"
 fetch_and_extract "$ARCHIVE" "$URL" "$SHA256" "postgresql-$VERSION"
 cd "$SRC_DIR"
+# bionic no tiene nl_langinfo_l: codeset fijo UTF-8 (como en Ruby).
+sed -i 's/nl_langinfo_l(CODESET, loc)/"UTF-8"/g' src/port/chklocale.c
 command -v meson >/dev/null || { echo "falta meson en el host"; exit 1; }
 command -v ninja >/dev/null || { echo "falta ninja en el host"; exit 1; }
 cat > "$WORK_DIR/android-cross.ini" <<EOF

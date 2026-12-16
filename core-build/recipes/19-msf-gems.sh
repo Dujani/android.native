@@ -20,7 +20,7 @@ if [ ! -x "$HOST_RUBY" ]; then
   fetch_and_extract "ruby-3.4.13.tar.gz" \
     "https://cache.ruby-lang.org/pub/ruby/3.4/ruby-3.4.13.tar.gz" \
     "d0d3bf3dd8c224a3c3b7ecd816a0f1b2cbcf4f87b5afcbdbe91d3fef177f351a" \
-    "ruby-host-3.4.13"
+    "ruby-3.4.13"
   ( cd "$SRC_DIR" && env -u CC -u CXX -u AR -u RANLIB -u LD -u CFLAGS -u CXXFLAGS -u CPPFLAGS -u LDFLAGS \
       ./configure --prefix="$WORK_DIR/host-ruby" --disable-install-doc \
         --without-gmp --disable-dtrace >/dev/null && make -j"$JOBS" >/dev/null && make install >/dev/null )
