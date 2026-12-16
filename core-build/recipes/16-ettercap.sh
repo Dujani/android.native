@@ -7,7 +7,7 @@ fetch_and_extract "$ARCHIVE" "$URL" "$SHA256" "ettercap-$VERSION"
 sed -i 's/Operating system not supported/Android soportado via parche core-build/' "$SRC_DIR/cmake/Modules/EttercapOSTest.cmake" || true
 grep -rl 'CMAKE_SYSTEM_NAME' "$SRC_DIR/cmake/Modules/EttercapOSTest.cmake" >/dev/null && sed -i 's/message(FATAL_ERROR/message(STATUS/g' "$SRC_DIR/cmake/Modules/EttercapOSTest.cmake" || true
 cmake_build ettercap \
-  -DENABLE_GTK=OFF -DENABLE_CURSES=OFF -DENABLE_PLUGINS=ON \
+  -DENABLE_GTK=OFF -DENABLE_GEOIP=OFF -DENABLE_CURSES=OFF -DENABLE_PLUGINS=ON \
   -DENABLE_IPV6=ON -DBUNDLED_LIBS=OFF \
   -DCMAKE_INSTALL_PREFIX="$PREFIX/tools/ettercap"
 test -f "$PREFIX/tools/ettercap/bin/ettercap" || test -f "$PREFIX/tools/ettercap/sbin/ettercap"

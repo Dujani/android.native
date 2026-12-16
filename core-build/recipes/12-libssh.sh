@@ -10,7 +10,7 @@ SHA256="49560f677d96e3706a904ac2de1116e25f3680937d51e5c92198fcba4a1c1e9f"
 
 fetch_and_extract "$ARCHIVE" "$URL" "$SHA256" "libssh-$VERSION"
 export CFLAGS="$CFLAGS -DS_IWRITE=S_IWUSR"
-cmake_build libssh \
+cmake_build libssh -DCMAKE_C_FLAGS="-DS_IWRITE=S_IWUSR" \
     -DWITH_OPENSSL=ON \
     -DOPENSSL_ROOT_DIR="$PREFIX" \
     -DWITH_ZLIB=ON \
