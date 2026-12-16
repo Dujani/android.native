@@ -12,7 +12,10 @@ SHA256="809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03"
 fetch_and_extract "$ARCHIVE" "$URL" "$SHA256" "openssl-$VERSION"
 cd "$SRC_DIR"
 # Configure busca el compilador del NDK en el PATH.
-export PATH="$TOOLCHAIN/bin:$PATH"
+mkdir -p "$WORK_DIR/fakebin"
+ln -sf "$CC" "$WORK_DIR/fakebin/aarch64-linux-android-gcc"
+ln -sf "$CXX" "$WORK_DIR/fakebin/aarch64-linux-android-g++"
+export PATH="$WORK_DIR/fakebin:$TOOLCHAIN/bin:$PATH"
 ./Configure android-arm64 \
     -D__ANDROID_API__="$ANDROID_API" \
     --prefix="$PREFIX" \

@@ -8,8 +8,7 @@ URL="https://github.com/yaml/libyaml/releases/download/$VERSION/$ARCHIVE"
 SHA256="0c39256b8be0fc689f5c7bfdea1bc9f3fb1fd648468fd3cc6fd375e09ffb6f13"
 
 fetch_and_extract "$ARCHIVE" "$URL" "$SHA256" "yaml-$VERSION"
-cmake_build libyaml \
-    -DBUILD_TESTING=OFF
+autotools_build --disable-shared --enable-static
 drop_shared libyaml
 test -f "$PREFIX/lib/libyaml.a"
 # El CMake de libyaml no siempre instala la .pc: se genera aquí para que

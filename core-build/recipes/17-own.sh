@@ -6,7 +6,7 @@ REPO="$(cd "$CORE_BUILD_DIR/.." && pwd)"
 cd "$WORK_DIR"
 [ -d common ] || git clone -q --depth 1 -b fix/fase1-criticos-common https://github.com/Dujani/common.git common
 [ -d daemon ] || git clone -q --depth 1 -b fix/fase2-coordinada https://github.com/Dujani/daemon.git daemon
-INC="-I$WORK_DIR/common/include -I$WORK_DIR/daemon -I$REPO/cSploitHandlers -I$PREFIX/include"
+INC="-I$WORK_DIR/common/include -I$WORK_DIR/common/src -I$WORK_DIR/common/include/csploit -I$WORK_DIR/daemon -I$REPO/cSploitHandlers -I$PREFIX/include"
 mkdir -p "$PREFIX/lib" "$PREFIX/handlers" "$PREFIX/tools/arpspoof"
 # common estatica
 rm -f "$WORK_DIR"/common-*.o
