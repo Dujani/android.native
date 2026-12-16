@@ -32,7 +32,7 @@ if [ ! -x "$HOST_RUBY" ]; then
 fi
 "$HOST_RUBY" --version
 # mini_portile2 (dependencia de compilacion de nokogiri/sqlite3 en el lock)
-GEM_HOME="$WORK_DIR/host-ruby/lib/ruby/gems/3.4.0" "$WORK_DIR/host-ruby/bin/gem" install --no-document mini_portile2 -v 2.8.9 >/dev/null 2>&1 || true
+"$WORK_DIR/host-ruby/bin/gem" install --no-document --install-dir "$WORK_DIR/host-ruby/lib/ruby/gems/3.4.0" mini_portile2 -v 2.8.9
 export GEM_PATH="$WORK_DIR/host-ruby/lib/ruby/gems/3.4.0"
 
 # nombre version sha256(plataforma ruby, rubygems.org)

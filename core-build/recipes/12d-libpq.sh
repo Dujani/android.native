@@ -58,6 +58,8 @@ cp build-android/src/common/libpgcommon_shlib.a "$PREFIX/lib/"
 cp build-android/src/interfaces/libpq-oauth/libpq-oauth.a "$PREFIX/lib/" 2>/dev/null || true
 cp src/interfaces/libpq/libpq-fe.h src/interfaces/libpq/libpq-events.h \
    "$PREFIX/include/"
+mkdir -p "$PREFIX/include/libpq"
+cp src/interfaces/libpq/*.h "$PREFIX/include/libpq/"
 cp src/include/postgres_ext.h "$PREFIX/include/" 2>/dev/null || true
 cp build-android/src/include/pg_config.h "$PREFIX/include/" 2>/dev/null || true
 # pg_config de mentira para consumidores (gema pg): rutas del prefijo.
