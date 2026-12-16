@@ -34,6 +34,8 @@ RECIPES=(
     10-libidn2
     11-curl
     12-libssh
+    12a-libiconv
+    12b-mariadb
     13-tcpdump
     14-nmap
     15-hydra

@@ -5,6 +5,7 @@ URL="https://nmap.org/dist/$ARCHIVE"
 SHA256="0c12660eddbf7eabeff6996cb0c044a4eadf2bb0c6fbcb340d6cf72b1caee402"
 fetch_and_extract "$ARCHIVE" "$URL" "$SHA256" "nmap-$VERSION"
 cd "$SRC_DIR"
+sed -i 's/IN6_IS_ADDR_UNSPECIFIED(&entry->route_gw.addr_ip6)/(!memcmp(\&entry->route_gw.addr_ip6, "\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00", 16))/' libdnet-stripped/src/route-linux.c || true
 ./configure --host="$TARGET" --prefix="$PREFIX/tools/nmap" \
   --without-zenmap --without-ndiff --without-ncat --without-nping \
   --with-libpcap="$PREFIX" --with-libpcre="$PREFIX" --with-openssl="$PREFIX" \
