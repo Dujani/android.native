@@ -18,7 +18,7 @@ rm -rf "$DIST"; mkdir -p "$DIST/components"
 declare -A VERSIONS=(
   [daemon]="2.0" [client]="2.0" [tcpdump]="4.99.7" [nmap]="7.992"
   [hydra]="9.9" [ettercap]="0.8.5.2" [arpspoof]="1.0-propio"
-  [ruby]="3.4.13" [msf]="6.5.14" [msf-gems]="6.5.14-ruby3.4.13" [libpq]="19.0" [libraries]="1.0"
+  [ruby]="3.4.13" [msf]="6.5.14" [msf-gems]="6.5.14-ruby3.4.13" [msf-gems-pure]="6.5.14-ruby3.4.13" [libpq]="19.0" [libraries]="1.0"
 )
 entries=""
 add_component() { # nombre ruta-en-prefijo dependencias-json
@@ -46,8 +46,9 @@ add_component hydra tools/hydra '["libraries"]'
 add_component ettercap tools/ettercap '["libraries"]'
 add_component arpspoof tools/arpspoof '["libraries"]'
 add_component ruby tools/ruby '["libraries"]'
-add_component msf tools/msf '[{"name":"ruby","version":"3.4.13","rule":"serie fijada por MSF"},{"name":"msf-gems","version":"6.5.14-ruby3.4.13"}]'
+add_component msf tools/msf '[{"name":"ruby","version":"3.4.13","rule":"serie fijada por MSF"},{"name":"msf-gems","version":"6.5.14-ruby3.4.13"},{"name":"msf-gems-pure","version":"6.5.14-ruby3.4.13"}]'
 add_component msf-gems tools/msf-gems '[{"name":"ruby","version":"3.4.13","rule":"extensiones nativas compiladas para esta serie"},{"name":"msf","version":"6.5.14"},{"name":"libraries"}]'
+add_component msf-gems-pure tools/msf-gems-pure '[{"name":"ruby","version":"3.4.13","rule":"serie fijada por MSF"},{"name":"msf","version":"6.5.14"}]'
 # Librerias base como un componente (enlazadas estaticas en herramientas;
 # se publican para reconstruccion y para handlers dinamicos).
 mkdir -p "$DIST/.libs" && cp -a "$PREFIX/lib" "$PREFIX/include" "$DIST/.libs/" 2>/dev/null || true

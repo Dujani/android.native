@@ -47,6 +47,7 @@ RECIPES=(
     17-own
     18-ruby-msf
     19-msf-gems
+    20-msf-gems-pure
 )
 
 # Preflight: herramientas del host que las recetas necesitan.

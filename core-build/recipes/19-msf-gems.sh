@@ -64,8 +64,19 @@ GEMS=(
 "stringio 3.1.1 53456e14175c594e0e8eb2206a1be33f3974d4fe21c131e628908b05c8c2ae1e"
 "thin 2.0.1 5bbde5648377f5c3864b5da7cd89a23b5c2d8d8bb9435719f6db49644bcdade9"
 "unix-crypt 1.3.2 5c1bb2a67799e84a60d75740699084cc7a2a0791dc5b3f6e9492a080a7784c23"
+"byebug 13.0.0 d2263efe751941ca520fa29744b71972d39cbc41839496706f5d9b22e92ae05d"
+"debug 1.11.1 2e0b0ac6119f2207a6f8ac7d4a73ca8eb4e440f64da0a3136c30343146e952b6"
+"erb 6.0.7 c5ca6dc25b0ef974a44dc8f59fe847577122483b1968a38dec305c60bf91ee92"
+"http_parser.rb 0.8.1 9ae8df145b39aa5398b2f90090d651c67bd8e2ebfe4507c966579f641e11097a"
+"nio4r 2.7.5 6c90168e48fb5f8e768419c93abb94ba2b892a1d0602cb06eef16d8b7df1dca1"
+"prism 1.9.0 7b530c6a9f92c24300014919c9dcbc055bf4cdf51ec30aed099b06cd6674ef85"
+"rbs 4.1.3 0c4474a9751cdc14364bfad0b3e53678323bbdc2c31683b0445932867dbab8c4"
+"ruby-prof 2.0.5 dbc3b5112089538ac33303145db0cbd77cbdcdbc05b09e44a967ff72a36d6c0e"
+"strptime 0.2.5 98ed77ff7717a47387ba473614f478e78b162d70a64072fd71d54f547e079af9"
+"syslog 0.4.0 c4c38ae982fe72903ec41094b5e5f2dcbbc66f510d0225c9702e5e980d827472"
+"websocket-driver 0.8.2 97c556b019bf3410b4961002ac501621e9322d3f8a7bc02161a09301cc4c4146"
 )
-CORE_GEMS=" bcrypt eventmachine ffi json msgpack nokogiri openssl pg pcaprub sqlite3 "
+CORE_GEMS=" bcrypt eventmachine ffi json msgpack nokogiri openssl pg pcaprub sqlite3 erb http_parser.rb nio4r prism strptime syslog websocket-driver "
 
 mkdir -p "$GEMS_DIR/gems" "$GEMS_DIR/specifications" "$DOWNLOAD_DIR"
 declare -a results=(); core_fail=0

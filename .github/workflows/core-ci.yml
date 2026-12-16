@@ -109,6 +109,9 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
+      - name: Verificar cobertura de gemas del Gemfile.lock
+        run: python3 core-build/verify-gems-coverage.py core-build/prefix
+
       - name: Empaquetar por componentes
         if: always()
         run: bash core-build/package.sh || true
