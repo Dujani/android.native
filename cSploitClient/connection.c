@@ -26,6 +26,7 @@
 #include <sys/un.h>
 #include <unistd.h>
 #include <pthread.h>
+#include <fcntl.h>
 
 #include <csploit/control.h>
 
@@ -88,7 +89,13 @@ jboolean connect_unix(JNIEnv *env, jclass clazz _U_, jstring jsocket_path) {
     goto cleanup;
   }
 
+#ifdef SOCK_CLOEXEC
   sockfd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+#else
+  sockfd = socket(AF_UNIX, SOCK_STREAM, 0);
+  if(sockfd >= 0)
+    fcntl(sockfd, F_SETFD, FD_CLOEXEC);
+#endif
   
   if(sockfd<0) {
     LOGE("%s: socket: %s", __func__, strerror(errno));
