@@ -61,6 +61,9 @@ cp src/interfaces/libpq/libpq-fe.h src/interfaces/libpq/libpq-events.h \
 mkdir -p "$PREFIX/include/libpq"
 cp src/interfaces/libpq/*.h "$PREFIX/include/libpq/"
 cp src/include/libpq/libpq-fs.h "$PREFIX/include/libpq/"
+cp src/include/pg_config_manual.h "$PREFIX/include/" 2>/dev/null || true
+cp build-android/src/include/pg_config.h "$PREFIX/include/" 2>/dev/null || true
+cp src/include/postgres_ext.h "$PREFIX/include/" 2>/dev/null || true
 cp src/include/postgres_ext.h "$PREFIX/include/" 2>/dev/null || true
 cp build-android/src/include/pg_config.h "$PREFIX/include/" 2>/dev/null || true
 # pg_config de mentira para consumidores (gema pg): rutas del prefijo.
