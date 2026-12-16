@@ -108,7 +108,7 @@ build_gem() {
   # pg: have_library con prototipo estricto de clang falla en conftest;
   # basta comprobar la libreria (el enlace final valida simbolos).
   if [ "$name" = pg ]; then
-    sed -i "s/have_library( 'pq', 'PQconnectdb'/have_library( 'pq'/; s/have_library( 'libpq', 'PQconnectdb'/have_library( 'libpq'/" "$dest/ext/extconf.rb"
+    sed -i "s/have_library( 'pq', nil, 'PQconnectdb'/have_library( 'pq'/; s/have_library( 'libpq', nil, 'PQconnectdb'/have_library( 'libpq'/" "$dest/ext/extconf.rb"
   fi
   local built=0
   while IFS= read -r ec; do
